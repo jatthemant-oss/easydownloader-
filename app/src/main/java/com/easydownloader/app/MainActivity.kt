@@ -41,7 +41,7 @@ class MainActivity : AppCompatActivity() {
     private var kbps = 192
     private var height = 720
     private var busy = false
-    private var clipLink = ""
+    private var lastAuto = ""
 
     private val askWrite =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -58,15 +58,10 @@ class MainActivity : AppCompatActivity() {
             askWrite.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
 
-        b.btnPaste.setOnClickListener { paste() }
+        b.btnPaste.setOnClickListener { pasteNow() }
         b.btnClear.setOnClickListener {
             b.linkInput.setText("")
-            b.clipBox.visibility = View.GONE
-            detect()
-        }
-        b.clipUse.setOnClickListener {
-            if (clipLink.isNotEmpty()) b.linkInput.setText(clipLink)
-            b.clipBox.visibility = View.GONE
+            lastAuto = ""
             detect()
         }
         b.modeAudio.setOnClickListener { setMode(true) }
@@ -78,80 +73,96 @@ class MainActivity : AppCompatActivity() {
 
         b.btnRescan.setOnClickListener { rescanAll() }
         b.btnUpdate.setOnClickListener {
-            b.engineInfo.text = "yt-dlp update ho raha hai…"
+            b.engineInfo.text = "Updating engine…"
             io.execute {
                 Engine.update(applicationContext, true)
                 ui.post { b.engineInfo.text = Engine.note }
             }
         }
-        ui.postDelayed({ b.engineInfo.text = Engine.note }, 1500)
+
         b.linkInput.setOnFocusChangeListener { _, _ -> detect() }
+
         setMode(true)
         pick(1)
         refreshList()
+
+        ui.postDelayed({ b.engineInfo.text = Engine.note }, 1200)
+        ui.postDelayed({ autoFill() }, 250)
     }
 
     override fun onResume() {
         super.onResume()
         refreshList()
-        checkClip()
+        autoFill()
+        b.engineInfo.text = Engine.note
     }
 
-    private fun checkClip() {
-        try {
+    // ---------------- link handling ----------------
+
+    private fun clipText(): String {
+        return try {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val t = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
-            val cur = b.linkInput.text.toString().trim()
-            if (t.length > 12 && (t.startsWith("http://") || t.startsWith("https://")) && t != cur) {
-                clipLink = t
-                b.clipLbl.text = "COPIED LINK READY \u00B7 " + platformName(t).uppercase()
-                b.clipBox.visibility = View.VISIBLE
-            } else {
-                b.clipBox.visibility = View.GONE
-            }
+            cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
         } catch (e: Throwable) {
-            b.clipBox.visibility = View.GONE
+            ""
         }
     }
 
-    private fun platformName(u: String): String = when {
-        u.contains("youtu") -> "YouTube"
-        u.contains("instagram") -> "Instagram"
-        u.contains("facebook") || u.contains("fb.watch") -> "Facebook"
-        else -> "Link"
+    private fun looksLikeLink(t: String): Boolean =
+        t.length > 12 && (t.startsWith("http://") || t.startsWith("https://"))
+
+    /** Clipboard ka link khud link box me daal deta hai — user ko sirf Download dabana hai. */
+    private fun autoFill() {
+        val t = clipText()
+        if (!looksLikeLink(t)) return
+        val cur = b.linkInput.text.toString().trim()
+        if (cur.isEmpty() || cur == lastAuto) {
+            b.linkInput.setText(t)
+            lastAuto = t
+            detect()
+        }
     }
 
-    private fun paste() {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val txt = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
-        if (txt.isEmpty()) {
-            toast("Clipboard khaali hai")
+    private fun pasteNow() {
+        val t = clipText()
+        if (!looksLikeLink(t)) {
+            toast("Clipboard has no link")
             return
         }
-        b.linkInput.setText(txt)
-        b.clipBox.visibility = View.GONE
+        b.linkInput.setText(t)
+        lastAuto = t
         detect()
+    }
+
+    private fun platformOf(u: String): String = when {
+        u.contains("youtu") -> "YOUTUBE"
+        u.contains("instagram") -> "INSTAGRAM"
+        u.contains("facebook") || u.contains("fb.watch") -> "FACEBOOK"
+        u.isEmpty() -> "NO LINK YET"
+        else -> "OTHER"
     }
 
     private fun detect() {
         val u = b.linkInput.text.toString().trim()
-        when {
-            u.isEmpty() -> {
-                b.tagPlatform.text = "WAITING FOR LINK"
-                b.hint.text = "YouTube, Instagram ya koi bhi link"
-            }
-            u.contains("youtu") -> {
-                b.tagPlatform.text = "YOUTUBE"
-                b.hint.text = if (audioMode) "MP3 me save hoga" else "MP4 me save hoga"
-            }
-            u.contains("instagram") -> {
-                b.tagPlatform.text = "INSTAGRAM"
-                b.hint.text = "Public reel/post hi chalega"
-            }
-            else -> {
-                b.tagPlatform.text = "OTHER"
-                b.hint.text = "Try karte hain \u2014 support ho sakta hai"
-            }
+
+        // Instagram reel = hamesha video, chahe pehle MP3 chuna ho
+        if (u.contains("instagram") && audioMode) {
+            audioMode = false
+            b.modeAudio.isSelected = false
+            b.modeVideo.isSelected = true
+            b.chip1.text = "360p"
+            b.chip2.text = "720p"
+            b.chip3.text = "1080p"
+            pick(if (height == 360) 0 else if (height == 720) 1 else 2)
+        }
+
+        b.tagPlatform.text = platformOf(u)
+        b.hint.text = when {
+            u.isEmpty() -> "Copy a link, open the app — it fills in by itself"
+            u.contains("instagram") -> "Reel will be saved as a video"
+            u.contains("youtu") && audioMode -> "Will be saved as MP3 · $kbps kbps"
+            u.contains("youtu") -> "Will be saved as MP4 · ${height}p"
+            else -> "Will try — this site may not be supported"
         }
     }
 
@@ -182,11 +193,13 @@ class MainActivity : AppCompatActivity() {
         } else {
             height = when (i) { 0 -> 360; 2 -> 1080; else -> 720 }
         }
+        if (b.linkInput.text.toString().trim().isNotEmpty()) detect()
     }
 
-    /** yt-dlp yahan likhta hai (app ka apna folder — bina permission ke chalta hai). */
+    // ---------------- download ----------------
+
     private fun tempDir(): File {
-        val d = File(getExternalFilesDir(null), "EasyDownloader")
+        val d = File(getExternalFilesDir(null), FOLDER)
         if (!d.exists()) d.mkdirs()
         return d
     }
@@ -209,52 +222,40 @@ class MainActivity : AppCompatActivity() {
         if (busy) return
         val url = b.linkInput.text.toString().trim()
         if (url.isEmpty()) {
-            toast("Pehle link paste karo")
+            toast("No link yet")
             return
         }
         if (!Engine.ready) {
-            toast(Engine.error ?: "Engine taiyar ho raha hai, 2 second\u2026")
+            toast(Engine.error ?: "Engine is still starting, one moment…")
             return
         }
 
         val dir = tempDir()
-        val req = YoutubeDLRequest(url)
-        req.addOption("-o", File(dir, "%(title).80s.%(ext)s").absolutePath)
-        req.addOption("--no-mtime")
-        req.addOption("--no-playlist")
-        if (audioMode) {
-            req.addOption("-x")
-            req.addOption("--audio-format", "mp3")
-            req.addOption("--audio-quality", "${kbps}K")
-            req.addOption("--embed-thumbnail")
-            req.addOption("--convert-thumbnails", "jpg")
-            req.addOption("--embed-metadata")
-        } else {
-            req.addOption("-f", "bv*[height<=$height]+ba/b[height<=$height]/b")
-            req.addOption("--merge-output-format", "mp4")
-        }
-
         val startedAt = System.currentTimeMillis()
         busy = true
-        b.btnDownload.text = "Downloading\u2026"
+        b.btnDownload.text = "Downloading…"
         b.btnDownload.setBackgroundResource(R.drawable.bg_btn_off)
         b.progressBox.visibility = View.VISIBLE
         b.progressBar.progress = 0
-        b.status.text = "Shuru kar rahe hain\u2026"
+        b.percent.text = "0%"
+        b.status.text = "Starting…"
 
         val cb: (Float, Long, String) -> Unit = { p, _eta, line ->
             ui.post {
-                if (p >= 0f) b.progressBar.progress = p.toInt().coerceIn(0, 100)
+                if (p >= 0f) {
+                    val v = p.toInt().coerceIn(0, 100)
+                    b.progressBar.progress = v
+                    b.percent.text = "$v%"
+                }
                 val t = line.trim()
-                if (t.isNotEmpty()) b.status.text = t.take(90)
+                if (t.isNotEmpty()) b.status.text = t.take(110)
             }
         }
 
         io.execute {
-            // YouTube kabhi kabhi bot-check laga deta hai; alag player clients se try karte hain
             val plan = listOf(
                 Triple<String?, Boolean, String>(null, true, "normal"),
-                Triple<String?, Boolean, String>(null, false, "bina thumbnail"),
+                Triple<String?, Boolean, String>(null, false, "without thumbnail"),
                 Triple<String?, Boolean, String>("tv", false, "tv client"),
                 Triple<String?, Boolean, String>("web_safari", false, "web_safari"),
                 Triple<String?, Boolean, String>("android", false, "android client"),
@@ -264,7 +265,7 @@ class MainActivity : AppCompatActivity() {
             var lastErr: Throwable? = null
             for ((i, a) in plan.withIndex()) {
                 val (client, embeds, label) = a
-                if (i > 0) ui.post { b.status.text = "Retry $i: $label\u2026" }
+                if (i > 0) ui.post { b.status.text = "Retry $i: $label…" }
                 try {
                     val rq = buildRequest(url, dir, audioMode, embeds, client)
                     YoutubeDL.getInstance().execute(rq, "e$i-" + System.currentTimeMillis(), cb)
@@ -285,17 +286,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-    }
-
-    /** Error ko aam aadmi ki bhasha me badalta hai. */
-    private fun friendly(m: String): String = when {
-        m.contains("Sign in to confirm", true) ->
-            "YouTube ne is network par bot-check laga diya hai. VPN on karke try karo, ya thodi der baad. (Baaki sites chalti rahengi.)"
-        m.contains("Video unavailable", true) || m.contains("Private video", true) ->
-            "Ye video private ya unavailable hai."
-        m.contains("age", true) && m.contains("restrict", true) ->
-            "Ye video age-restricted hai, download nahi hoga."
-        else -> m
     }
 
     private fun buildRequest(
@@ -326,10 +316,16 @@ class MainActivity : AppCompatActivity() {
         return req
     }
 
-    /**
-     * Naye files ko phone ki gallery/music library (MediaStore) me daalta hai.
-     * Pehle storage root me /EasyDownloader, phir Movies/Music/Download me fallback.
-     */
+    private fun friendly(m: String): String = when {
+        m.contains("Sign in to confirm", true) ->
+            "YouTube blocked this network (bot check). Turn off VPN or try again later."
+        m.contains("Video unavailable", true) || m.contains("Private video", true) ->
+            "This video is private or unavailable."
+        m.contains("age", true) && m.contains("restrict", true) ->
+            "This video is age-restricted and cannot be downloaded."
+        else -> m
+    }
+
     private fun export(since: Long): Pair<Int, String?> {
         val fresh = tempDir().listFiles()?.filter {
             it.isFile && it.lastModified() >= since - 5000
@@ -343,7 +339,6 @@ class MainActivity : AppCompatActivity() {
         return Pair(n, lastErr)
     }
 
-    /** null = save ho gaya, warna error message. */
     private fun exportOne(f: File): String? {
         val video = isVideoFile(f)
         val mime = mimeOf(f)
@@ -371,12 +366,12 @@ class MainActivity : AppCompatActivity() {
                     }
                     uri = contentResolver.insert(collection, values)
                     if (uri == null) {
-                        err = "insert null ($rel)"
+                        err = "insert failed ($rel)"
                         continue
                     }
                     val stream = contentResolver.openOutputStream(uri)
                     if (stream == null) {
-                        err = "stream null ($rel)"
+                        err = "stream failed ($rel)"
                         contentResolver.delete(uri, null, null)
                         continue
                     }
@@ -387,10 +382,7 @@ class MainActivity : AppCompatActivity() {
                     done.put(MediaStore.MediaColumns.IS_PENDING, 0)
                     contentResolver.update(uri, done, null, null)
 
-                    val shown = File(
-                        Environment.getExternalStorageDirectory(),
-                        rel + "/" + f.name
-                    )
+                    val shown = File(Environment.getExternalStorageDirectory(), rel + "/" + f.name)
                     MediaScannerConnection.scanFile(
                         this, arrayOf(shown.absolutePath), arrayOf(mime), null
                     )
@@ -404,10 +396,9 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            return err ?: "save fail"
+            return err ?: "save failed"
         }
 
-        // Android 9 aur neeche: seedha file likh ke gallery ko batao
         return try {
             val dest = File(Environment.getExternalStorageDirectory(), FOLDER)
             if (!dest.exists()) dest.mkdirs()
@@ -417,7 +408,7 @@ class MainActivity : AppCompatActivity() {
             MediaScannerConnection.scanFile(this, arrayOf(out.absolutePath), arrayOf(mime), null)
             null
         } catch (e: Throwable) {
-            e.message ?: "save fail"
+            e.message ?: "save failed"
         }
     }
 
@@ -427,22 +418,25 @@ class MainActivity : AppCompatActivity() {
         b.btnDownload.setBackgroundResource(R.drawable.bg_btn)
         if (err == null) {
             b.progressBar.progress = 100
+            b.percent.text = "100%"
             b.status.text = when {
-                moved > 0 -> "Ho gaya \u2014 gallery/music me save hai"
-                saveErr != null -> "Save fail: " + saveErr.take(200)
-                else -> "Ho gaya, par file save nahi ho payi"
+                moved > 0 -> "Done — saved to EasyDownloader"
+                saveErr != null -> "Save failed: " + saveErr.take(200)
+                else -> "Done, but the file could not be saved"
             }
-            toast(if (moved > 0) "Download complete" else "File save nahi hui")
-            ui.postDelayed({ b.progressBox.visibility = View.GONE }, 2500)
+            toast(if (moved > 0) "Download complete" else "Could not save the file")
+            ui.postDelayed({ b.progressBox.visibility = View.GONE }, 2600)
         } else {
             b.progressBar.progress = 0
-            b.status.text = "Fail: " + err.take(400)
-            toast("Download fail hua")
+            b.percent.text = "0%"
+            b.status.text = "Failed: " + err.take(400)
+            toast("Download failed")
         }
         refreshList()
     }
 
-    /** Gallery ko dobara scan karwata hai (Google Photos folder na dikhe to). */
+    // ---------------- gallery rescan ----------------
+
     private fun rescanAll() {
         try {
             var count = 0
@@ -457,26 +451,36 @@ class MainActivity : AppCompatActivity() {
                     val args = arrayOf(FOLDER + "%", "%/" + FOLDER + "%")
                     contentResolver.query(
                         collection,
-                        arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE),
+                        arrayOf(
+                            MediaStore.MediaColumns.DISPLAY_NAME,
+                            MediaStore.MediaColumns.MIME_TYPE,
+                            MediaStore.MediaColumns.RELATIVE_PATH
+                        ),
                         sel, args, null
                     )?.use { c ->
                         val iName = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                         val iMime = c.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+                        val iRel = c.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
                         while (c.moveToNext()) {
                             val name = c.getString(iName) ?: continue
-                            val p = File(File(Environment.getExternalStorageDirectory(), FOLDER), name)
+                            val rel = c.getString(iRel) ?: FOLDER
+                            val p = File(
+                                File(Environment.getExternalStorageDirectory(), rel),
+                                name
+                            )
                             MediaScannerConnection.scanFile(
-                                this, arrayOf(p.absolutePath), arrayOf(c.getString(iMime) ?: "*/*"), null
+                                this, arrayOf(p.absolutePath),
+                                arrayOf(c.getString(iMime) ?: "*/*"), null
                             )
                             count++
                         }
                     }
                 }
             }
-            toast(if (count > 0) "$count files rescan ho gaye" else "Kuch nahi mila")
+            toast(if (count > 0) "Rescanned $count files" else "Nothing to rescan")
             refreshList()
         } catch (e: Throwable) {
-            toast("Rescan fail: " + (e.message ?: ""))
+            toast("Rescan failed: " + (e.message ?: ""))
         }
     }
 
@@ -518,15 +522,20 @@ class MainActivity : AppCompatActivity() {
                 MediaStore.MediaColumns.DISPLAY_NAME,
                 MediaStore.MediaColumns.SIZE,
                 MediaStore.MediaColumns.MIME_TYPE,
-                MediaStore.MediaColumns.DATE_ADDED,
-                MediaStore.MediaColumns.RELATIVE_PATH
+                MediaStore.MediaColumns.DATE_ADDED
             )
             val sel = "(" + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR " +
                 MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR " +
                 MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR " +
                 MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?)"
-            val args = arrayOf(FOLDER + "%", "DCIM/" + FOLDER + "%", "Music/" + FOLDER + "%", "Movies/" + FOLDER + "%")
-            contentResolver.query(collection, proj, sel, args, MediaStore.MediaColumns.DATE_ADDED + " DESC")?.use { c ->
+            val args = arrayOf(
+                FOLDER + "%", "DCIM/" + FOLDER + "%",
+                "Music/" + FOLDER + "%", "Movies/" + FOLDER + "%"
+            )
+            contentResolver.query(
+                collection, proj, sel, args,
+                MediaStore.MediaColumns.DATE_ADDED + " DESC"
+            )?.use { c ->
                 val iId = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val iName = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                 val iSize = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
@@ -546,7 +555,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         } catch (e: Throwable) {
-            // ignore
         }
         return res
     }
@@ -559,7 +567,8 @@ class MainActivity : AppCompatActivity() {
         for (item in items.take(25)) {
             val row: ItemDownloadBinding = ItemDownloadBinding.inflate(inf, b.listBox, false)
             row.rowName.text = item.name
-            row.rowMeta.text = size(item.size) + " \u00B7 " + item.name.substringAfterLast('.', "").uppercase()
+            row.rowMeta.text = size(item.size) + "  ·  " +
+                item.name.substringAfterLast('.', "").uppercase()
             row.rowOpen.setOnClickListener { openUri(item) }
             row.rowShare.setOnClickListener { shareUri(item) }
             b.listBox.addView(row.root)
@@ -579,7 +588,7 @@ class MainActivity : AppCompatActivity() {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             startActivity(intent)
         } catch (e: Exception) {
-            toast("Koi app nahi mila is file ke liye")
+            toast("No app can open this file")
         }
     }
 
@@ -591,7 +600,7 @@ class MainActivity : AppCompatActivity() {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             startActivity(Intent.createChooser(intent, "Share"))
         } catch (e: Exception) {
-            toast("Share nahi ho paya")
+            toast("Could not share")
         }
     }
 

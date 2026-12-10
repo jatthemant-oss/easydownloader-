@@ -10,32 +10,67 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="18dp"
-        android:paddingTop="26dp"
-        android:paddingEnd="18dp"
-        android:paddingBottom="28dp">
+        android:paddingStart="20dp"
+        android:paddingTop="30dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="32dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
-            android:text="EasyDownloader"
-            android:textColor="@color/text"
-            android:textSize="26sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="YouTube ka MP3 / video, aur Instagram reel"
-            android:textColor="@color/muted"
-            android:textSize="13sp" />
-
+        <!-- HEADER -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:background="@drawable/bg_btn"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:text="ED"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:letterSpacing="-0.01"
+                    android:text="EasyDownloader"
+                    android:textColor="@color/text"
+                    android:textSize="23sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:text="YouTube audio &amp; video · Instagram reels"
+                    android:textColor="@color/muted"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ENGINE ROW -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -46,7 +81,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Engine shuru ho raha hai…"
+                android:text="Starting engine…"
                 android:textColor="#5E6678"
                 android:textSize="10sp" />
 
@@ -59,8 +94,8 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:text="Rescan"
                 android:textColor="@color/muted"
                 android:textSize="10sp"
@@ -74,8 +109,8 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:text="Update engine"
                 android:textColor="@color/muted"
                 android:textSize="10sp"
@@ -83,60 +118,32 @@
         </LinearLayout>
 
         <!-- LINK -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="26dp"
+            android:letterSpacing="0.18"
+            android:text="LINK"
+            android:textColor="@color/muted"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/bg_card"
             android:orientation="vertical"
-            android:padding="12dp">
-
-            <LinearLayout
-                android:id="@+id/clipBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:visibility="gone">
-
-                <TextView
-                    android:id="@+id/clipLbl"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:letterSpacing="0.1"
-                    android:maxLines="1"
-                    android:text="COPIED LINK READY"
-                    android:textColor="#9AA6FF"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/clipUse"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:background="@drawable/bg_btn"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:text="Use \u2192"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
+            android:padding="10dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="54dp"
                 android:background="@drawable/bg_input"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
-                android:paddingEnd="6dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="8dp">
 
                 <EditText
                     android:id="@+id/linkInput"
@@ -144,28 +151,28 @@
                     android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:background="@null"
-                    android:hint="Link paste karo…"
+                    android:hint="Link appears here automatically"
                     android:imeOptions="actionDone"
                     android:inputType="textUri"
                     android:maxLines="1"
                     android:padding="0dp"
                     android:singleLine="true"
                     android:textColor="@color/text"
-                    android:textColorHint="@color/muted"
+                    android:textColorHint="#4C5568"
                     android:textSize="14sp" />
 
                 <TextView
                     android:id="@+id/btnClear"
                     android:layout_width="34dp"
                     android:layout_height="34dp"
-                    android:layout_marginEnd="4dp"
+                    android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_pill"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
                     android:text="&#10005;"
                     android:textColor="@color/muted"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -176,8 +183,8 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
                     android:text="Paste"
                     android:textColor="@color/text"
                     android:textSize="12sp"
@@ -187,7 +194,9 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginBottom="2dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -200,19 +209,19 @@
                     android:paddingTop="4dp"
                     android:paddingEnd="10dp"
                     android:paddingBottom="4dp"
-                    android:text="WAITING FOR LINK"
+                    android:text="NO LINK YET"
                     android:textColor="#9AA6FF"
-                    android:textSize="10sp"
+                    android:textSize="9.5sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/hint"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="10dp"
                     android:layout_weight="1"
                     android:maxLines="2"
-                    android:text="YouTube, Instagram ya koi bhi link"
+                    android:text="Copy a link, open the app — it fills in by itself"
                     android:textColor="@color/muted"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -222,8 +231,8 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:letterSpacing="0.14"
+            android:layout_marginTop="22dp"
+            android:letterSpacing="0.18"
             android:text="FORMAT"
             android:textColor="@color/muted"
             android:textSize="10sp"
@@ -231,11 +240,11 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:layout_height="54dp"
             android:layout_marginTop="8dp"
-            android:background="@drawable/bg_input"
+            android:background="@drawable/bg_seg"
             android:orientation="horizontal"
-            android:padding="4dp">
+            android:padding="5dp">
 
             <TextView
                 android:id="@+id/modeAudio"
@@ -255,7 +264,7 @@
                 android:id="@+id/modeVideo"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="5dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_chip"
                 android:clickable="true"
@@ -271,8 +280,8 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:letterSpacing="0.14"
+            android:layout_marginTop="22dp"
+            android:letterSpacing="0.18"
             android:text="QUALITY"
             android:textColor="@color/muted"
             android:textSize="10sp"
@@ -280,7 +289,7 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginTop="8dp"
             android:orientation="horizontal">
 
@@ -295,14 +304,14 @@
                 android:gravity="center"
                 android:text="128 kbps"
                 android:textColor="@color/chip_text"
-                android:textSize="13sp"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/chip2"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="7dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_chip"
                 android:clickable="true"
@@ -310,14 +319,14 @@
                 android:gravity="center"
                 android:text="192 kbps"
                 android:textColor="@color/chip_text"
-                android:textSize="13sp"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/chip3"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="7dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_chip"
                 android:clickable="true"
@@ -325,7 +334,7 @@
                 android:gravity="center"
                 android:text="320 kbps"
                 android:textColor="@color/chip_text"
-                android:textSize="13sp"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -333,15 +342,16 @@
         <TextView
             android:id="@+id/btnDownload"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginTop="20dp"
+            android:layout_height="58dp"
+            android:layout_marginTop="26dp"
             android:background="@drawable/bg_btn"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
+            android:letterSpacing="0.02"
             android:text="Download"
-            android:textColor="@color/accent_ink"
-            android:textSize="16sp"
+            android:textColor="#FFFFFF"
+            android:textSize="15.5sp"
             android:textStyle="bold" />
 
         <!-- PROGRESS -->
@@ -352,34 +362,53 @@
             android:layout_marginTop="14dp"
             android:background="@drawable/bg_card"
             android:orientation="vertical"
-            android:padding="14dp"
+            android:padding="16dp"
             android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/status"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="4"
+                    android:text="Starting…"
+                    android:textColor="@color/text"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/percent"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:text="0%"
+                    android:textColor="@color/accent"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <ProgressBar
                 android:id="@+id/progressBar"
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent"
                 android:layout_height="6dp"
+                android:layout_marginTop="12dp"
                 android:max="100"
-                android:progressTint="@color/accent"
-                android:progressBackgroundTint="@color/chip" />
-
-            <TextView
-                android:id="@+id/status"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="Preparing…"
-                android:textColor="@color/muted"
-                android:textSize="12sp" />
+                android:progressBackgroundTint="@color/chip"
+                android:progressTint="@color/accent" />
         </LinearLayout>
 
         <!-- DOWNLOADS -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:letterSpacing="0.14"
+            android:layout_marginTop="28dp"
+            android:letterSpacing="0.18"
             android:text="DOWNLOADS"
             android:textColor="@color/muted"
             android:textSize="10sp"
@@ -390,7 +419,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="Abhi kuch download nahi hua."
+            android:text="Nothing downloaded yet."
             android:textColor="@color/muted"
             android:textSize="12sp" />
 
@@ -398,16 +427,16 @@
             android:id="@+id/listBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:orientation="vertical" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:lineSpacingExtra="2dp"
-            android:text="Sab kuch yahan: /storage/emulated/0/EasyDownloader\nGoogle Photos me: Library tab → Photos on device → EasyDownloader\n\nSirf apna content, ya jiska aapko haq ho — wahi download karo."
-            android:textColor="#5E6678"
+            android:layout_marginTop="26dp"
+            android:lineSpacingExtra="3dp"
+            android:text="Files are saved to /storage/emulated/0/EasyDownloader&#10;Download only content you own or have permission to use."
+            android:textColor="#4A5265"
             android:textSize="10sp" />
     </LinearLayout>
 </ScrollView>
