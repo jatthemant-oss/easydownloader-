@@ -52,6 +52,9 @@ class MainActivity : AppCompatActivity() {
     private var vq = 1080               // chuna hua height
     private var audioKind = "orig"      // orig | mp3
     private var qualities = mutableListOf(1080, 720, 480)
+    private var sizeByHeight = HashMap<Int, Long>()
+    private var audioSize = 0L
+    private var mp3Size = 0L
     private var link = ""
     private var title = ""
     private var busy = false
@@ -176,14 +179,29 @@ class MainActivity : AppCompatActivity() {
                     val o = JSONObject(json)
                     t = o.optString("title", "")
                     desc = o.optString("description", "")
+                    val dur = o.optDouble("duration", 0.0)
                     val arr = o.optJSONArray("formats")
+                    val byH = HashMap<Int, Long>()
+                    var bestAudio = 0L
                     if (arr != null) for (i in 0 until arr.length()) {
                         val f = arr.getJSONObject(i)
-                        if (f.optString("vcodec", "none") != "none") {
-                            val h = f.optInt("height", 0)
-                            if (h > 0) hs.add(h)
+                        val vcodec = f.optString("vcodec", "none")
+                        val acodec = f.optString("acodec", "none")
+                        val h = f.optInt("height", 0)
+                        val tbr = f.optDouble("tbr", 0.0)
+                        var sz = f.optLong("filesize", 0L)
+                        if (sz <= 0L) sz = f.optLong("filesize_approx", 0L)
+                        if (sz <= 0L && tbr > 0.0 && dur > 0.0) sz = (tbr * 1000.0 / 8.0 * dur).toLong()
+
+                        if (vcodec != "none" && h > 0) {
+                            hs.add(h)
+                            if (sz > (byH[h] ?: 0L)) byH[h] = sz
                         }
+                        if (vcodec == "none" && acodec != "none" && sz > bestAudio) bestAudio = sz
                     }
+                    if (dur > 0.0) mp3Size = (dur * 192000.0 / 8.0).toLong()
+                    audioSize = bestAudio
+                    sizeByHeight = byH
                 }
             } catch (e: Throwable) { }
 
@@ -280,9 +298,14 @@ class MainActivity : AppCompatActivity() {
             }
         )
         b.downloadDivider.setBackgroundColor(if (empty) 0xFF2A2A31.toInt() else 0x2608080A)
-        b.downloadType.text =
-            if (mode == "audio") (if (audioKind == "orig") "ORIGINAL" else "MP3 192k")
-            else "VIDEO ${vq}p"
+        val base = if (mode == "audio") (if (audioKind == "orig") "ORIGINAL" else "MP3 192k")
+        else "VIDEO ${vq}p"
+        val sz = when {
+            mode == "audio" && audioKind == "orig" -> audioSize
+            mode == "audio" -> mp3Size
+            else -> (sizeByHeight[vq] ?: 0L) + audioSize
+        }
+        b.downloadType.text = if (sz > 0) "$base  ·  ~" + size(sz) else base
         b.downloadType.setTextColor(if (empty) 0xFF31313A.toInt() else 0x9908080A.toInt())
     }
 
