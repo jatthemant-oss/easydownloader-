@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat
 import com.easydownloader.app.databinding.ActivityMainBinding
 import com.easydownloader.app.databinding.ItemProgressBinding
 import com.easydownloader.app.databinding.ItemRowBinding
+import androidx.core.app.NotificationManagerCompat
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import org.json.JSONObject
@@ -59,6 +60,8 @@ class MainActivity : AppCompatActivity() {
     private var lastAuto = ""
 
     private val askWrite =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val askNotif =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,6 +93,14 @@ class MainActivity : AppCompatActivity() {
         b.btnDownload.setOnClickListener { start() }
         b.btnAll.setOnClickListener { showAll = !showAll; renderList() }
         b.btnSettings.setOnClickListener { openSettings() }
+
+        Queue.load(this)
+        Queue.setListener { ui.post { renderList(); renderButton() } }
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, "android.permission.POST_NOTIFICATIONS")
+            != PackageManager.PERMISSION_GRANTED
+        ) askNotif.launch("android.permission.POST_NOTIFICATIONS")
 
         renderPills()
         renderLink()
@@ -235,10 +246,10 @@ class MainActivity : AppCompatActivity() {
     private fun renderButton() {
         val empty = link.isEmpty()
         b.btnDownload.setBackgroundResource(if (empty) R.drawable.bg_btn_off else R.drawable.bg_btn)
-        b.downloadLabel.text = if (busy) "Downloading…" else "Download"
+        b.downloadLabel.text = "Download"
         b.downloadLabel.setTextColor(
             when {
-                busy -> 0x9908080A.toInt()
+
                 empty -> 0xFF3C3C44.toInt()
                 else -> 0xFF08080A.toInt()
             }
@@ -253,50 +264,25 @@ class MainActivity : AppCompatActivity() {
     // ---------- download ----------
 
     private fun start() {
-        if (busy) return
         if (link.isEmpty()) { toast("Paste a link first"); return }
         if (!Engine.ready) { toast(Engine.error ?: "Engine is starting…"); return }
 
-        val url = link
-        val dir = tempDir()
-        val startedAt = System.currentTimeMillis()
-        busy = true; prog = 0
-        renderButton(); renderList()
+        val job = Queue.Job(
+            id = System.currentTimeMillis(),
+            url = link,
+            title = b.nameInput.text.toString().ifBlank { title.ifBlank { "Download" } },
+            mode = mode,
+            vq = vq,
+            audioKind = audioKind
+        )
+        Queue.add(this, job)
+        DownloadService.start(this)
+        toast("Added to queue")
 
-        val cb: (Float, Long, String) -> Unit = { p, _, _ ->
-            ui.post {
-                if (p >= 0f) {
-                    prog = p.toInt().coerceIn(0, 100)
-                    updateProgressRow()
-                }
-            }
-        }
-
-        io.execute {
-            val plan = mutableListOf<Pair<String?, Boolean>>()
-            plan.add(Pair(null, mode == "audio"))
-            plan.add(Pair(null, false))
-            plan.add(Pair("tv", false))
-            plan.add(Pair("web_safari", false))
-            plan.add(Pair("android", false))
-
-            var lastErr: Throwable? = null
-            for ((i, p) in plan.withIndex()) {
-                try {
-                    val req = buildRequest(url, dir, p.first, p.second)
-                    YoutubeDL.getInstance().execute(req, "e$i-" + System.currentTimeMillis(), cb)
-                    lastErr = null
-                    break
-                } catch (e: Throwable) { lastErr = e }
-            }
-            val msg = lastErr?.message
-            ui.post {
-                if (msg == null) {
-                    val moved = export(startedAt)
-                    done(moved)
-                } else fail(friendly(msg))
-            }
-        }
+        // agle link ke liye khaali kar do
+        link = ""; title = ""; lastAuto = ""
+        b.nameInput.setText("")
+        renderLink(); renderList()
     }
 
     private fun buildRequest(url: String, dir: File, client: String?, embeds: Boolean): YoutubeDLRequest {
@@ -470,43 +456,56 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderList() {
         val items = loadItems()
+        val jobs = Queue.snapshot().filter { it.state == "queued" || it.state == "running" || it.state == "error" }
         b.listBox.removeAllViews()
         val inf = LayoutInflater.from(this)
 
-        if (busy) {
+        // 1) queue rows
+        for (j in jobs) {
             val p: ItemProgressBinding = ItemProgressBinding.inflate(inf, b.listBox, false)
-            p.progName.text = title.ifBlank { "Downloading" }
-            p.progBar.progress = prog
-            p.progPct.text = "$prog%"
-            p.progType.text = if (mode == "audio") (if (audioKind == "orig") "M4A" else "MP3") else "MP4"
+            p.progName.text = j.title.ifBlank { "Download" }
+            p.progBar.progress = j.progress
+            p.progPct.text = when (j.state) {
+                "queued" -> "Queued"
+                "running" -> "${j.progress}%"
+                else -> "Failed"
+            }
+            p.progType.text = if (j.mode == "audio") (if (j.audioKind == "orig") "M4A" else "MP3") else "MP4"
+            if (j.state == "error") p.progPct.setTextColor(0xFFB25B5B.toInt())
+            p.root.setOnLongClickListener { Queue.remove(this, j.id); renderList(); true }
             b.listBox.addView(p.root)
         }
 
+        // 2) files
         val show = if (showAll) items else items.take(3)
         for (item in show) {
             val r: ItemRowBinding = ItemRowBinding.inflate(inf, b.listBox, false)
             r.rowName.text = item.name
-            r.rowMeta.text = size(item.size) + "  ·  " + item.name.substringAfterLast('.', "").uppercase()
+            r.rowMeta.text = size(item.size) + "  \u00B7  " + item.name.substringAfterLast('.', "").uppercase()
             r.rowType.text = if (item.mime.startsWith("audio")) "AUDIO" else "VIDEO"
             r.row.setOnClickListener { openUri(item) }
-            r.row.setOnLongClickListener { shareUri(item); true }
+            r.rowRemove.setOnClickListener { askRemove(item) }
             b.listBox.addView(r.root)
         }
 
-        b.emptyList.visibility = if (items.isEmpty() && !busy) View.VISIBLE else View.GONE
+        b.emptyList.visibility = if (items.isEmpty() && jobs.isEmpty()) View.VISIBLE else View.GONE
         b.btnAll.text = if (showAll) "Less" else "All"
         b.btnAll.visibility = if (items.size > 3) View.VISIBLE else View.GONE
     }
 
-    private fun updateProgressRow() {
-        val box = b.listBox
-        if (box.childCount > 0) {
-            val first = box.getChildAt(0)
-            val bar = first.findViewById<android.widget.ProgressBar>(R.id.progBar)
-            val pct = first.findViewById<TextView>(R.id.progPct)
-            bar?.progress = prog
-            pct?.text = "$prog%"
-        } else renderList()
+    private fun askRemove(item: Item) {
+        AlertDialog.Builder(this)
+            .setTitle("Remove file?")
+            .setMessage(item.name)
+            .setPositiveButton("Remove") { _, _ ->
+                try {
+                    contentResolver.delete(item.uri, null, null)
+                    toast("Removed")
+                } catch (e: Throwable) { toast("Could not remove") }
+                renderList()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun size(n: Long) = when {
