@@ -1,0 +1,7 @@
+-keep class com.yausername.** { *; }
+-keep class com.easydownloader.app.** { *; }
+-keep class org.json.** { *; }
+-dontwarn com.yausername.**
+-dontwarn org.json.**
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
