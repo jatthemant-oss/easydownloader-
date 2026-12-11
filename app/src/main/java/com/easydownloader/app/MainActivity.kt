@@ -111,8 +111,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        autoFill()
         renderList()
+        ui.postDelayed({ autoFill() }, 400)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) ui.postDelayed({ autoFill() }, 250)
     }
 
     // ---------- clipboard ----------
@@ -158,6 +163,7 @@ class MainActivity : AppCompatActivity() {
     private fun fetchInfo(url: String) {
         io.execute {
             var t = ""
+            var desc = ""
             val hs = sortedSetOf<Int>()
             try {
                 val req = YoutubeDLRequest(url)
@@ -165,10 +171,11 @@ class MainActivity : AppCompatActivity() {
                 req.addOption("--no-warnings")
                 req.addOption("--no-playlist")
                 val res = YoutubeDL.getInstance().execute(req, "info-" + System.currentTimeMillis())
-                val json = res.out ?: ""
-                if (json.isNotBlank()) {
+                val json = (res.out ?: "").trim()
+                if (json.startsWith("{")) {
                     val o = JSONObject(json)
                     t = o.optString("title", "")
+                    desc = o.optString("description", "")
                     val arr = o.optJSONArray("formats")
                     if (arr != null) for (i in 0 until arr.length()) {
                         val f = arr.getJSONObject(i)
@@ -180,12 +187,30 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Throwable) { }
 
+            if (t.isBlank()) {
+                try {
+                    val r2 = YoutubeDLRequest(url)
+                    r2.addOption("--get-title")
+                    r2.addOption("--no-warnings")
+                    r2.addOption("--no-playlist")
+                    val res2 = YoutubeDL.getInstance().execute(r2, "t-" + System.currentTimeMillis())
+                    t = (res2.out ?: "").lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+                } catch (e: Throwable) { }
+            }
+
+            val name = when {
+                t.isNotBlank() -> t
+                desc.isNotBlank() -> desc.lineSequence().firstOrNull { it.isNotBlank() }?.take(80).orEmpty()
+                else -> ""
+            }
+
             val top = hs.sortedDescending().take(3)
             ui.post {
                 if (link != url) return@post
-                if (t.isNotBlank()) {
-                    title = t
-                    b.nameInput.setText(t)
+                if (name.isNotBlank()) {
+                    title = name
+                    b.nameInput.setText(name)
+                    b.nameInput.setSelection(name.length)
                 }
                 if (top.isNotEmpty()) {
                     qualities = top.toMutableList()
@@ -484,28 +509,12 @@ class MainActivity : AppCompatActivity() {
             r.rowMeta.text = size(item.size) + "  \u00B7  " + item.name.substringAfterLast('.', "").uppercase()
             r.rowType.text = if (item.mime.startsWith("audio")) "AUDIO" else "VIDEO"
             r.row.setOnClickListener { openUri(item) }
-            r.rowRemove.setOnClickListener { askRemove(item) }
             b.listBox.addView(r.root)
         }
 
         b.emptyList.visibility = if (items.isEmpty() && jobs.isEmpty()) View.VISIBLE else View.GONE
         b.btnAll.text = if (showAll) "Less" else "All"
         b.btnAll.visibility = if (items.size > 3) View.VISIBLE else View.GONE
-    }
-
-    private fun askRemove(item: Item) {
-        AlertDialog.Builder(this)
-            .setTitle("Remove file?")
-            .setMessage(item.name)
-            .setPositiveButton("Remove") { _, _ ->
-                try {
-                    contentResolver.delete(item.uri, null, null)
-                    toast("Removed")
-                } catch (e: Throwable) { toast("Could not remove") }
-                renderList()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     private fun size(n: Long) = when {

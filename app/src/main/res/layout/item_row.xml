@@ -38,19 +38,6 @@
     </LinearLayout>
 
     <TextView
-        android:id="@+id/rowRemove"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
-        android:layout_marginStart="6dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center"
-        android:text="\u2715"
-        android:textColor="@color/muted3"
-        android:textSize="12sp" />
-
-    <TextView
         android:id="@+id/rowType"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
