@@ -12,4 +12,10 @@
     <color name="accent">#FFFFFF</color>
     <color name="accent_ink">#08080A</color>
     <color name="pill">#2A2A31</color>
+    <color name="accent2">#B78BFF</color>
+    <color name="chip">#191D2A</color>
+    <color name="chip_on">#FFFFFF</color>
+    <color name="stroke2">#1E2130</color>
+    <color name="bg2">#0A0B10</color>
+    <color name="sheet">#151922</color>
 </resources>
