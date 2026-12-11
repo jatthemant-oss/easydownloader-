@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.EasyDL" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.GeTin" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
         <item name="colorOnPrimary">@color/accent_ink</item>
         <item name="colorSurface">@color/card</item>
@@ -10,5 +10,6 @@
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>

@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -15,21 +16,30 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import com.easydownloader.app.databinding.ActivityMainBinding
-import com.easydownloader.app.databinding.ItemDownloadBinding
+import com.easydownloader.app.databinding.ItemProgressBinding
+import com.easydownloader.app.databinding.ItemRowBinding
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
 
-private const val FOLDER = "EasyDownloader"
+private const val FOLDER = "geTin"
 
 class MainActivity : AppCompatActivity() {
 
@@ -37,10 +47,15 @@ class MainActivity : AppCompatActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private val ui = Handler(Looper.getMainLooper())
 
-    private var audioMode = true
-    private var kbps = 192
-    private var height = 720
+    private var mode = "video"          // video | audio
+    private var vq = 1080               // chuna hua height
+    private var audioKind = "orig"      // orig | mp3
+    private var qualities = mutableListOf(1080, 720, 480)
+    private var link = ""
+    private var title = ""
     private var busy = false
+    private var prog = 0
+    private var showAll = false
     private var lastAuto = ""
 
     private val askWrite =
@@ -52,265 +67,259 @@ class MainActivity : AppCompatActivity() {
         setContentView(b.root)
 
         if (Build.VERSION.SDK_INT <= 28 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
             != PackageManager.PERMISSION_GRANTED
-        ) {
-            askWrite.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        }
+        ) askWrite.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
 
-        b.btnPaste.setOnClickListener { pasteNow() }
-        b.btnClear.setOnClickListener {
-            b.linkInput.setText("")
-            lastAuto = ""
-            detect()
+        b.pasteBox.setOnClickListener { pasteFromClipboard() }
+        b.btnChange.setOnClickListener { clearLink() }
+        b.btnPencil.setOnClickListener {
+            b.nameInput.requestFocus()
+            b.nameInput.setSelection(b.nameInput.text.length)
+            val im = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            im.showSoftInput(b.nameInput, InputMethodManager.SHOW_IMPLICIT)
         }
-        b.modeAudio.setOnClickListener { setMode(true) }
-        b.modeVideo.setOnClickListener { setMode(false) }
-        b.chip1.setOnClickListener { pick(0) }
-        b.chip2.setOnClickListener { pick(1) }
-        b.chip3.setOnClickListener { pick(2) }
+        b.nameInput.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) { title = s?.toString().orEmpty() }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) {}
+        })
+        b.nameInput.setOnEditorActionListener { v, _, _ ->
+            hideKeyboard(v); v.clearFocus(); true
+        }
         b.btnDownload.setOnClickListener { start() }
+        b.btnAll.setOnClickListener { showAll = !showAll; renderList() }
+        b.btnSettings.setOnClickListener { openSettings() }
 
-        b.btnRescan.setOnClickListener { rescanAll() }
-        b.btnUpdate.setOnClickListener {
-            b.engineInfo.text = "Updating engine…"
-            io.execute {
-                Engine.update(applicationContext, true)
-                ui.post { b.engineInfo.text = Engine.note }
-            }
-        }
-
-        b.linkInput.setOnFocusChangeListener { _, _ -> detect() }
-
-        setMode(true)
-        pick(1)
-        refreshList()
-
-        ui.postDelayed({ b.engineInfo.text = Engine.note }, 1200)
-        ui.postDelayed({ autoFill() }, 250)
+        renderPills()
+        renderLink()
+        renderButton()
+        renderList()
+        ui.postDelayed({ autoFill() }, 350)
     }
 
     override fun onResume() {
         super.onResume()
-        refreshList()
         autoFill()
-        b.engineInfo.text = Engine.note
+        renderList()
     }
 
-    // ---------------- link handling ----------------
+    // ---------- clipboard ----------
 
-    private fun clipText(): String {
-        return try {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
-        } catch (e: Throwable) {
-            ""
-        }
-    }
+    private fun clipText(): String = try {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+    } catch (e: Throwable) { "" }
 
-    private fun looksLikeLink(t: String): Boolean =
-        t.length > 12 && (t.startsWith("http://") || t.startsWith("https://"))
+    private fun looksLikeLink(t: String) = t.length > 12 && (t.startsWith("http://") || t.startsWith("https://"))
 
-    /** Clipboard ka link khud link box me daal deta hai — user ko sirf Download dabana hai. */
     private fun autoFill() {
         val t = clipText()
         if (!looksLikeLink(t)) return
-        val cur = b.linkInput.text.toString().trim()
-        if (cur.isEmpty() || cur == lastAuto) {
-            b.linkInput.setText(t)
-            lastAuto = t
-            detect()
-        }
+        if (link.isEmpty() || link == lastAuto) setLink(t, fromClip = true)
     }
 
-    private fun pasteNow() {
+    private fun pasteFromClipboard() {
         val t = clipText()
-        if (!looksLikeLink(t)) {
-            toast("Clipboard has no link")
-            return
+        if (!looksLikeLink(t)) { toast("Clipboard has no link"); return }
+        setLink(t, fromClip = true)
+    }
+
+    private fun setLink(url: String, fromClip: Boolean) {
+        link = url
+        lastAuto = if (fromClip) url else ""
+        if (url.contains("instagram")) mode = "video"
+        hideKeyboard(b.nameInput)
+        b.nameInput.clearFocus()
+        renderLink()
+        fetchInfo(url)
+    }
+
+    private fun clearLink() {
+        link = ""; title = ""; lastAuto = ""
+        qualities = mutableListOf(1080, 720, 480)
+        vq = 1080
+        renderLink(); renderPills(); renderButton()
+    }
+
+    // ---------- yt-dlp info ----------
+
+    private fun fetchInfo(url: String) {
+        io.execute {
+            var t = ""
+            val hs = sortedSetOf<Int>()
+            try {
+                val req = YoutubeDLRequest(url)
+                req.addOption("-J")
+                req.addOption("--no-warnings")
+                req.addOption("--no-playlist")
+                val res = YoutubeDL.getInstance().execute(req, "info-" + System.currentTimeMillis())
+                val json = res.out ?: ""
+                if (json.isNotBlank()) {
+                    val o = JSONObject(json)
+                    t = o.optString("title", "")
+                    val arr = o.optJSONArray("formats")
+                    if (arr != null) for (i in 0 until arr.length()) {
+                        val f = arr.getJSONObject(i)
+                        if (f.optString("vcodec", "none") != "none") {
+                            val h = f.optInt("height", 0)
+                            if (h > 0) hs.add(h)
+                        }
+                    }
+                }
+            } catch (e: Throwable) { }
+
+            val top = hs.sortedDescending().take(3)
+            ui.post {
+                if (link != url) return@post
+                if (t.isNotBlank()) {
+                    title = t
+                    b.nameInput.setText(t)
+                }
+                if (top.isNotEmpty()) {
+                    qualities = top.toMutableList()
+                    vq = top.first()
+                }
+                renderPills(); renderButton()
+            }
         }
-        b.linkInput.setText(t)
-        lastAuto = t
-        detect()
     }
 
-    private fun platformOf(u: String): String = when {
-        u.contains("youtu") -> "YOUTUBE"
-        u.contains("instagram") -> "INSTAGRAM"
-        u.contains("facebook") || u.contains("fb.watch") -> "FACEBOOK"
-        u.isEmpty() -> "NO LINK YET"
-        else -> "OTHER"
+    // ---------- ui ----------
+
+    private fun pill(text: String, on: Boolean, w: Int, onClick: () -> Unit): TextView {
+        val t = TextView(this)
+        t.text = text
+        t.gravity = Gravity.CENTER
+        t.setTextColor(ContextCompat.getColorStateList(this, R.color.pill_text))
+        t.textSize = 9.5f
+        t.typeface = Typeface.create("sans-serif", if (on) Typeface.BOLD else Typeface.NORMAL)
+        t.isSelected = on
+        t.setBackgroundResource(if (on) R.drawable.bg_pill_on else R.drawable.bg_pill_off)
+        val lp = LinearLayout.LayoutParams(dp(w), dp(26))
+        lp.marginStart = dp(6)
+        t.layoutParams = lp
+        t.setOnClickListener { onClick() }
+        return t
     }
 
-    private fun detect() {
-        val u = b.linkInput.text.toString().trim()
-
-        // Instagram reel = hamesha video, chahe pehle MP3 chuna ho
-        if (u.contains("instagram") && audioMode) {
-            audioMode = false
-            b.modeAudio.isSelected = false
-            b.modeVideo.isSelected = true
-            b.chip1.text = "360p"
-            b.chip2.text = "720p"
-            b.chip3.text = "1080p"
-            pick(if (height == 360) 0 else if (height == 720) 1 else 2)
+    private fun renderPills() {
+        b.rowVideo.removeAllViews()
+        val vs = if (qualities.isEmpty()) listOf(1080, 720, 480) else qualities
+        for (h in vs) {
+            val on = mode == "video" && vq == h
+            b.rowVideo.addView(pill("${h}p", on, 62) {
+                mode = "video"; vq = h
+                renderPills(); renderButton()
+            })
         }
+        b.rowAudio.removeAllViews()
+        b.rowAudio.addView(pill("Original", mode == "audio" && audioKind == "orig", 78) {
+            mode = "audio"; audioKind = "orig"; renderPills(); renderButton()
+        })
+        b.rowAudio.addView(pill("192k", mode == "audio" && audioKind == "mp3", 62) {
+            mode = "audio"; audioKind = "mp3"; renderPills(); renderButton()
+        })
+    }
 
-        b.tagPlatform.text = platformOf(u)
-        b.hint.text = when {
-            u.isEmpty() -> "Copy a link, open the app — it fills in by itself"
-            u.contains("instagram") -> "Reel will be saved as a video"
-            u.contains("youtu") && audioMode -> "Will be saved as MP3 · $kbps kbps"
-            u.contains("youtu") -> "Will be saved as MP4 · ${height}p"
-            else -> "Will try — this site may not be supported"
+    private fun renderLink() {
+        val empty = link.isEmpty()
+        b.pasteBox.visibility = if (empty) View.VISIBLE else View.GONE
+        b.linkCard.visibility = if (empty) View.GONE else View.VISIBLE
+        if (!empty) {
+            b.linkText.text = link
+            if (b.nameInput.text.toString() != title) b.nameInput.setText(title)
         }
     }
 
-    private fun setMode(audio: Boolean) {
-        audioMode = audio
-        b.modeAudio.isSelected = audio
-        b.modeVideo.isSelected = !audio
-        if (audio) {
-            b.chip1.text = "128 kbps"
-            b.chip2.text = "192 kbps"
-            b.chip3.text = "320 kbps"
-            pick(if (kbps == 128) 0 else if (kbps == 192) 1 else 2)
-        } else {
-            b.chip1.text = "360p"
-            b.chip2.text = "720p"
-            b.chip3.text = "1080p"
-            pick(if (height == 360) 0 else if (height == 720) 1 else 2)
-        }
-        detect()
+    private fun renderButton() {
+        val empty = link.isEmpty()
+        b.btnDownload.setBackgroundResource(if (empty) R.drawable.bg_btn_off else R.drawable.bg_btn)
+        b.downloadLabel.text = if (busy) "Downloading…" else "Download"
+        b.downloadLabel.setTextColor(
+            when {
+                busy -> 0x9908080A.toInt()
+                empty -> 0xFF3C3C44.toInt()
+                else -> 0xFF08080A.toInt()
+            }
+        )
+        b.downloadDivider.setBackgroundColor(if (empty) 0xFF2A2A31.toInt() else 0x2608080A)
+        b.downloadType.text =
+            if (mode == "audio") (if (audioKind == "orig") "ORIGINAL" else "MP3 192k")
+            else "VIDEO ${vq}p"
+        b.downloadType.setTextColor(if (empty) 0xFF31313A.toInt() else 0x9908080A.toInt())
     }
 
-    private fun pick(i: Int) {
-        b.chip1.isSelected = i == 0
-        b.chip2.isSelected = i == 1
-        b.chip3.isSelected = i == 2
-        if (audioMode) {
-            kbps = when (i) { 0 -> 128; 2 -> 320; else -> 192 }
-        } else {
-            height = when (i) { 0 -> 360; 2 -> 1080; else -> 720 }
-        }
-        if (b.linkInput.text.toString().trim().isNotEmpty()) detect()
-    }
-
-    // ---------------- download ----------------
-
-    private fun tempDir(): File {
-        val d = File(getExternalFilesDir(null), FOLDER)
-        if (!d.exists()) d.mkdirs()
-        return d
-    }
-
-    private fun isVideoFile(f: File): Boolean =
-        f.extension.lowercase() in listOf("mp4", "webm", "mkv", "3gp", "m4v", "mov")
-
-    private fun mimeOf(f: File): String = when (f.extension.lowercase()) {
-        "mp3" -> "audio/mpeg"
-        "m4a" -> "audio/mp4"
-        "aac" -> "audio/aac"
-        "opus", "ogg" -> "audio/ogg"
-        "mp4" -> "video/mp4"
-        "webm" -> "video/webm"
-        "mkv" -> "video/x-matroska"
-        else -> "application/octet-stream"
-    }
+    // ---------- download ----------
 
     private fun start() {
         if (busy) return
-        val url = b.linkInput.text.toString().trim()
-        if (url.isEmpty()) {
-            toast("No link yet")
-            return
-        }
-        if (!Engine.ready) {
-            toast(Engine.error ?: "Engine is still starting, one moment…")
-            return
-        }
+        if (link.isEmpty()) { toast("Paste a link first"); return }
+        if (!Engine.ready) { toast(Engine.error ?: "Engine is starting…"); return }
 
+        val url = link
         val dir = tempDir()
         val startedAt = System.currentTimeMillis()
-        busy = true
-        b.btnDownload.text = "Downloading…"
-        b.btnDownload.setBackgroundResource(R.drawable.bg_btn_off)
-        b.progressBox.visibility = View.VISIBLE
-        b.progressBar.progress = 0
-        b.percent.text = "0%"
-        b.status.text = "Starting…"
+        busy = true; prog = 0
+        renderButton(); renderList()
 
-        val cb: (Float, Long, String) -> Unit = { p, _eta, line ->
+        val cb: (Float, Long, String) -> Unit = { p, _, _ ->
             ui.post {
                 if (p >= 0f) {
-                    val v = p.toInt().coerceIn(0, 100)
-                    b.progressBar.progress = v
-                    b.percent.text = "$v%"
+                    prog = p.toInt().coerceIn(0, 100)
+                    updateProgressRow()
                 }
-                val t = line.trim()
-                if (t.isNotEmpty()) b.status.text = t.take(110)
             }
         }
 
         io.execute {
-            val plan = listOf(
-                Triple<String?, Boolean, String>(null, true, "normal"),
-                Triple<String?, Boolean, String>(null, false, "without thumbnail"),
-                Triple<String?, Boolean, String>("tv", false, "tv client"),
-                Triple<String?, Boolean, String>("web_safari", false, "web_safari"),
-                Triple<String?, Boolean, String>("android", false, "android client"),
-                Triple<String?, Boolean, String>("ios", false, "ios client"),
-                Triple<String?, Boolean, String>("mweb", false, "mweb client")
-            )
+            val plan = mutableListOf<Pair<String?, Boolean>>()
+            plan.add(Pair(null, mode == "audio"))
+            plan.add(Pair(null, false))
+            plan.add(Pair("tv", false))
+            plan.add(Pair("web_safari", false))
+            plan.add(Pair("android", false))
+
             var lastErr: Throwable? = null
-            for ((i, a) in plan.withIndex()) {
-                val (client, embeds, label) = a
-                if (i > 0) ui.post { b.status.text = "Retry $i: $label…" }
+            for ((i, p) in plan.withIndex()) {
                 try {
-                    val rq = buildRequest(url, dir, audioMode, embeds, client)
-                    YoutubeDL.getInstance().execute(rq, "e$i-" + System.currentTimeMillis(), cb)
+                    val req = buildRequest(url, dir, p.first, p.second)
+                    YoutubeDL.getInstance().execute(req, "e$i-" + System.currentTimeMillis(), cb)
                     lastErr = null
                     break
-                } catch (e: Throwable) {
-                    lastErr = e
-                }
+                } catch (e: Throwable) { lastErr = e }
             }
-
             val msg = lastErr?.message
             ui.post {
                 if (msg == null) {
-                    val (moved, saveErr) = export(startedAt)
-                    finish(null, moved, saveErr)
-                } else {
-                    finish(friendly(msg), 0, null)
-                }
+                    val moved = export(startedAt)
+                    done(moved)
+                } else fail(friendly(msg))
             }
         }
     }
 
-    private fun buildRequest(
-        url: String,
-        dir: File,
-        audio: Boolean,
-        embeds: Boolean,
-        client: String? = null
-    ): YoutubeDLRequest {
+    private fun buildRequest(url: String, dir: File, client: String?, embeds: Boolean): YoutubeDLRequest {
         val req = YoutubeDLRequest(url)
         if (client != null) req.addOption("--extractor-args", "youtube:player_client=$client")
         req.addOption("-o", File(dir, "%(title).80s.%(ext)s").absolutePath)
         req.addOption("--no-mtime")
         req.addOption("--no-playlist")
-        if (audio) {
-            req.addOption("-x")
-            req.addOption("--audio-format", "mp3")
-            req.addOption("--audio-quality", "${kbps}K")
-            if (embeds) {
-                req.addOption("--embed-thumbnail")
-                req.addOption("--convert-thumbnails", "jpg")
-                req.addOption("--embed-metadata")
+        if (mode == "audio") {
+            if (audioKind == "mp3") {
+                req.addOption("-x")
+                req.addOption("--audio-format", "mp3")
+                req.addOption("--audio-quality", "192K")
+                if (embeds) {
+                    req.addOption("--embed-thumbnail")
+                    req.addOption("--convert-thumbnails", "jpg")
+                    req.addOption("--embed-metadata")
+                }
+            } else {
+                req.addOption("-f", "ba/b")
             }
         } else {
-            req.addOption("-f", "bv*[height<=$height]+ba/b[height<=$height]/b")
+            req.addOption("-f", "bv*[height<=$vq]+ba/b[height<=$vq]/b")
             req.addOption("--merge-output-format", "mp4")
         }
         return req
@@ -318,87 +327,90 @@ class MainActivity : AppCompatActivity() {
 
     private fun friendly(m: String): String = when {
         m.contains("Sign in to confirm", true) ->
-            "YouTube blocked this network (bot check). Turn off VPN or try again later."
-        m.contains("Video unavailable", true) || m.contains("Private video", true) ->
-            "This video is private or unavailable."
-        m.contains("age", true) && m.contains("restrict", true) ->
-            "This video is age-restricted and cannot be downloaded."
+            "YouTube blocked this network (bot check). Turn off VPN or try later."
+        m.contains("Video unavailable", true) -> "This video is unavailable."
+        m.contains("Private video", true) -> "This video is private."
         else -> m
     }
 
-    private fun export(since: Long): Pair<Int, String?> {
-        val fresh = tempDir().listFiles()?.filter {
-            it.isFile && it.lastModified() >= since - 5000
-        } ?: emptyList()
-        var n = 0
-        var lastErr: String? = null
-        for (f in fresh) {
-            val e = exportOne(f)
-            if (e == null) n++ else lastErr = e
-        }
-        return Pair(n, lastErr)
+    private fun done(moved: Int) {
+        busy = false; prog = 100
+        renderButton(); renderList()
+        toast(if (moved > 0) "Saved to $FOLDER" else "Could not save the file")
     }
 
-    private fun exportOne(f: File): String? {
+    private fun fail(msg: String) {
+        busy = false; prog = 0
+        renderButton(); renderList()
+        AlertDialog.Builder(this)
+            .setTitle("Download failed")
+            .setMessage(msg.take(400))
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    // ---------- files ----------
+
+    private fun tempDir(): File {
+        val d = File(getExternalFilesDir(null), FOLDER)
+        if (!d.exists()) d.mkdirs()
+        return d
+    }
+
+    private fun isVideoFile(f: File) =
+        f.extension.lowercase() in listOf("mp4", "webm", "mkv", "3gp", "m4v", "mov")
+
+    private fun mimeOf(f: File) = when (f.extension.lowercase()) {
+        "mp3" -> "audio/mpeg"
+        "m4a" -> "audio/mp4"
+        "opus", "ogg" -> "audio/ogg"
+        "mp4" -> "video/mp4"
+        "webm" -> "video/webm"
+        "mkv" -> "video/x-matroska"
+        else -> "application/octet-stream"
+    }
+
+    private fun export(since: Long): Int {
+        val fresh = tempDir().listFiles()?.filter { it.isFile && it.lastModified() >= since - 5000 } ?: emptyList()
+        var n = 0
+        for (f in fresh) if (exportOne(f)) n++
+        return n
+    }
+
+    private fun exportOne(f: File): Boolean {
         val video = isVideoFile(f)
         val mime = mimeOf(f)
         val now = System.currentTimeMillis()
-
         if (Build.VERSION.SDK_INT >= 29) {
-            val collection =
-                if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            val places =
-                if (video) listOf(FOLDER, "Movies/$FOLDER", "Download/$FOLDER", "DCIM/$FOLDER")
-                else listOf(FOLDER, "Music/$FOLDER", "Download/$FOLDER")
-            var err: String? = null
+            val col = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            val places = if (video)
+                listOf(FOLDER, "Movies/$FOLDER", "Download/$FOLDER", "DCIM/$FOLDER")
+            else listOf(FOLDER, "Music/$FOLDER", "Download/$FOLDER")
             for (rel in places) {
                 var uri: Uri? = null
                 try {
-                    val values = ContentValues().apply {
+                    val v = ContentValues().apply {
                         put(MediaStore.MediaColumns.DISPLAY_NAME, f.name)
                         put(MediaStore.MediaColumns.MIME_TYPE, mime)
                         put(MediaStore.MediaColumns.RELATIVE_PATH, rel)
-                        put(MediaStore.MediaColumns.DATE_ADDED, now / 1000L)
-                        put(MediaStore.MediaColumns.DATE_MODIFIED, now / 1000L)
-                        put(MediaStore.MediaColumns.DATE_TAKEN, now)
+                        put(MediaStore.MediaColumns.DATE_ADDED, now / 1000)
+                        put(MediaStore.MediaColumns.DATE_MODIFIED, now / 1000)
                         put(MediaStore.MediaColumns.IS_PENDING, 1)
                     }
-                    uri = contentResolver.insert(collection, values)
-                    if (uri == null) {
-                        err = "insert failed ($rel)"
-                        continue
-                    }
-                    val stream = contentResolver.openOutputStream(uri)
-                    if (stream == null) {
-                        err = "stream failed ($rel)"
-                        contentResolver.delete(uri, null, null)
-                        continue
-                    }
-                    stream.use { out ->
-                        f.inputStream().use { it.copyTo(out, 64 * 1024) }
-                    }
-                    val done = ContentValues()
-                    done.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                    contentResolver.update(uri, done, null, null)
-
-                    val shown = File(Environment.getExternalStorageDirectory(), rel + "/" + f.name)
-                    MediaScannerConnection.scanFile(
-                        this, arrayOf(shown.absolutePath), arrayOf(mime), null
-                    )
+                    uri = contentResolver.insert(col, v) ?: continue
+                    val out = contentResolver.openOutputStream(uri) ?: continue
+                    out.use { o -> f.inputStream().use { it.copyTo(o, 64 * 1024) } }
+                    val d = ContentValues(); d.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    contentResolver.update(uri, d, null, null)
                     f.delete()
-                    return null
+                    return true
                 } catch (e: Throwable) {
-                    err = (e.message ?: e.javaClass.simpleName) + " ($rel)"
-                    try {
-                        uri?.let { contentResolver.delete(it, null, null) }
-                    } catch (ignored: Throwable) {
-                    }
+                    try { uri?.let { contentResolver.delete(it, null, null) } } catch (x: Throwable) {}
                 }
             }
-            return err ?: "save failed"
+            return false
         }
-
         return try {
             val dest = File(Environment.getExternalStorageDirectory(), FOLDER)
             if (!dest.exists()) dest.mkdirs()
@@ -406,85 +418,11 @@ class MainActivity : AppCompatActivity() {
             f.copyTo(out, overwrite = true)
             f.delete()
             MediaScannerConnection.scanFile(this, arrayOf(out.absolutePath), arrayOf(mime), null)
-            null
-        } catch (e: Throwable) {
-            e.message ?: "save failed"
-        }
+            true
+        } catch (e: Throwable) { false }
     }
 
-    private fun finish(err: String?, moved: Int, saveErr: String? = null) {
-        busy = false
-        b.btnDownload.text = "Download"
-        b.btnDownload.setBackgroundResource(R.drawable.bg_btn)
-        if (err == null) {
-            b.progressBar.progress = 100
-            b.percent.text = "100%"
-            b.status.text = when {
-                moved > 0 -> "Done — saved to EasyDownloader"
-                saveErr != null -> "Save failed: " + saveErr.take(200)
-                else -> "Done, but the file could not be saved"
-            }
-            toast(if (moved > 0) "Download complete" else "Could not save the file")
-            ui.postDelayed({ b.progressBox.visibility = View.GONE }, 2600)
-        } else {
-            b.progressBar.progress = 0
-            b.percent.text = "0%"
-            b.status.text = "Failed: " + err.take(400)
-            toast("Download failed")
-        }
-        refreshList()
-    }
-
-    // ---------------- gallery rescan ----------------
-
-    private fun rescanAll() {
-        try {
-            var count = 0
-            if (Build.VERSION.SDK_INT >= 29) {
-                val collections = listOf(
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-                )
-                for (collection in collections) {
-                    val sel = "(" + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR " +
-                        MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?)"
-                    val args = arrayOf(FOLDER + "%", "%/" + FOLDER + "%")
-                    contentResolver.query(
-                        collection,
-                        arrayOf(
-                            MediaStore.MediaColumns.DISPLAY_NAME,
-                            MediaStore.MediaColumns.MIME_TYPE,
-                            MediaStore.MediaColumns.RELATIVE_PATH
-                        ),
-                        sel, args, null
-                    )?.use { c ->
-                        val iName = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-                        val iMime = c.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
-                        val iRel = c.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
-                        while (c.moveToNext()) {
-                            val name = c.getString(iName) ?: continue
-                            val rel = c.getString(iRel) ?: FOLDER
-                            val p = File(
-                                File(Environment.getExternalStorageDirectory(), rel),
-                                name
-                            )
-                            MediaScannerConnection.scanFile(
-                                this, arrayOf(p.absolutePath),
-                                arrayOf(c.getString(iMime) ?: "*/*"), null
-                            )
-                            count++
-                        }
-                    }
-                }
-            }
-            toast(if (count > 0) "Rescanned $count files" else "Nothing to rescan")
-            refreshList()
-        } catch (e: Throwable) {
-            toast("Rescan failed: " + (e.message ?: ""))
-        }
-    }
-
-    // ---------------- downloads list ----------------
+    // ---------- list ----------
 
     private class Item(val name: String, val size: Long, val uri: Uri, val mime: String, val added: Long)
 
@@ -493,118 +431,156 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 29) {
             out += query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
             out += query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
-        } else {
-            val dirs = listOf(
-                File(Environment.getExternalStorageDirectory(), FOLDER),
-                File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), FOLDER),
-                File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), FOLDER)
-            )
-            for (d in dirs) {
-                d.listFiles()?.filter { it.isFile }?.forEach {
-                    out.add(
-                        Item(
-                            it.name, it.length(),
-                            FileProvider.getUriForFile(this, packageName + ".fileprovider", it),
-                            mimeOf(it), it.lastModified()
-                        )
-                    )
-                }
-            }
         }
         return out.sortedByDescending { it.added }
     }
 
-    private fun query(collection: Uri): List<Item> {
+    private fun query(col: Uri): List<Item> {
         val res = mutableListOf<Item>()
         try {
             val proj = arrayOf(
-                MediaStore.MediaColumns._ID,
-                MediaStore.MediaColumns.DISPLAY_NAME,
-                MediaStore.MediaColumns.SIZE,
-                MediaStore.MediaColumns.MIME_TYPE,
+                MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.MIME_TYPE,
                 MediaStore.MediaColumns.DATE_ADDED
             )
             val sel = "(" + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR " +
-                MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR " +
-                MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR " +
                 MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?)"
-            val args = arrayOf(
-                FOLDER + "%", "DCIM/" + FOLDER + "%",
-                "Music/" + FOLDER + "%", "Movies/" + FOLDER + "%"
-            )
-            contentResolver.query(
-                collection, proj, sel, args,
-                MediaStore.MediaColumns.DATE_ADDED + " DESC"
-            )?.use { c ->
+            val args = arrayOf(FOLDER + "%", "%/" + FOLDER + "%")
+            contentResolver.query(col, proj, sel, args, MediaStore.MediaColumns.DATE_ADDED + " DESC")?.use { c ->
                 val iId = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val iName = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                 val iSize = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
                 val iMime = c.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
                 val iDate = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
                 while (c.moveToNext()) {
-                    val id = c.getLong(iId)
                     res.add(
                         Item(
                             c.getString(iName) ?: "file",
                             c.getLong(iSize),
-                            ContentUris.withAppendedId(collection, id),
+                            ContentUris.withAppendedId(col, c.getLong(iId)),
                             c.getString(iMime) ?: "*/*",
-                            c.getLong(iDate) * 1000L
+                            c.getLong(iDate) * 1000
                         )
                     )
                 }
             }
-        } catch (e: Throwable) {
-        }
+        } catch (e: Throwable) { }
         return res
     }
 
-    private fun refreshList() {
+    private fun renderList() {
         val items = loadItems()
         b.listBox.removeAllViews()
-        b.emptyText.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         val inf = LayoutInflater.from(this)
-        for (item in items.take(25)) {
-            val row: ItemDownloadBinding = ItemDownloadBinding.inflate(inf, b.listBox, false)
-            row.rowName.text = item.name
-            row.rowMeta.text = size(item.size) + "  ·  " +
-                item.name.substringAfterLast('.', "").uppercase()
-            row.rowOpen.setOnClickListener { openUri(item) }
-            row.rowShare.setOnClickListener { shareUri(item) }
-            b.listBox.addView(row.root)
+
+        if (busy) {
+            val p: ItemProgressBinding = ItemProgressBinding.inflate(inf, b.listBox, false)
+            p.progName.text = title.ifBlank { "Downloading" }
+            p.progBar.progress = prog
+            p.progPct.text = "$prog%"
+            p.progType.text = if (mode == "audio") (if (audioKind == "orig") "M4A" else "MP3") else "MP4"
+            b.listBox.addView(p.root)
         }
+
+        val show = if (showAll) items else items.take(3)
+        for (item in show) {
+            val r: ItemRowBinding = ItemRowBinding.inflate(inf, b.listBox, false)
+            r.rowName.text = item.name
+            r.rowMeta.text = size(item.size) + "  ·  " + item.name.substringAfterLast('.', "").uppercase()
+            r.rowType.text = if (item.mime.startsWith("audio")) "AUDIO" else "VIDEO"
+            r.row.setOnClickListener { openUri(item) }
+            r.row.setOnLongClickListener { shareUri(item); true }
+            b.listBox.addView(r.root)
+        }
+
+        b.emptyList.visibility = if (items.isEmpty() && !busy) View.VISIBLE else View.GONE
+        b.btnAll.text = if (showAll) "Less" else "All"
+        b.btnAll.visibility = if (items.size > 3) View.VISIBLE else View.GONE
     }
 
-    private fun size(n: Long): String = when {
-        n >= 1024L * 1024L -> String.format("%.1f MB", n / 1024.0 / 1024.0)
-        n >= 1024L -> String.format("%.0f KB", n / 1024.0)
+    private fun updateProgressRow() {
+        val box = b.listBox
+        if (box.childCount > 0) {
+            val first = box.getChildAt(0)
+            val bar = first.findViewById<android.widget.ProgressBar>(R.id.progBar)
+            val pct = first.findViewById<TextView>(R.id.progPct)
+            bar?.progress = prog
+            pct?.text = "$prog%"
+        } else renderList()
+    }
+
+    private fun size(n: Long) = when {
+        n >= 1024 * 1024 -> String.format("%.1f MB", n / 1024.0 / 1024.0)
+        n >= 1024 -> String.format("%.0f KB", n / 1024.0)
         else -> "$n B"
     }
 
     private fun openUri(i: Item) {
         try {
-            val intent = Intent(Intent.ACTION_VIEW)
-            intent.setDataAndType(i.uri, i.mime)
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(intent)
-        } catch (e: Exception) {
-            toast("No app can open this file")
-        }
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(i.uri, i.mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        } catch (e: Exception) { toast("No app can open this file") }
     }
 
     private fun shareUri(i: Item) {
         try {
-            val intent = Intent(Intent.ACTION_SEND)
-            intent.type = i.mime
-            intent.putExtra(Intent.EXTRA_STREAM, i.uri)
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(Intent.createChooser(intent, "Share"))
-        } catch (e: Exception) {
-            toast("Could not share")
-        }
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = i.mime
+                putExtra(Intent.EXTRA_STREAM, i.uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }, "Share"))
+        } catch (e: Exception) { toast("Could not share") }
     }
 
-    private fun toast(m: String) {
-        Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+    // ---------- misc ----------
+
+    private fun openSettings() {
+        val msg = "Save location: /$FOLDER\nEngine: yt-dlp\nVersion: 3.0.0"
+        AlertDialog.Builder(this)
+            .setTitle("Settings")
+            .setMessage(msg)
+            .setPositiveButton("Rescan gallery") { _, _ -> rescan() }
+            .setNeutralButton("Update engine") { _, _ ->
+                toast("Updating…")
+                io.execute { Engine.update(applicationContext, true) }
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
+
+    private fun rescan() {
+        try {
+            var n = 0
+            if (Build.VERSION.SDK_INT >= 29) {
+                for (col in listOf(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)) {
+                    contentResolver.query(
+                        col,
+                        arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.RELATIVE_PATH),
+                        "(" + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?)",
+                        arrayOf(FOLDER + "%", "%/" + FOLDER + "%"), null
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val name = c.getString(0) ?: continue
+                            val rel = c.getString(2) ?: FOLDER
+                            val p = File(File(Environment.getExternalStorageDirectory(), rel), name)
+                            MediaScannerConnection.scanFile(this, arrayOf(p.absolutePath), arrayOf(c.getString(1) ?: "*/*"), null)
+                            n++
+                        }
+                    }
+                }
+            }
+            toast("Rescanned $n files")
+        } catch (e: Throwable) { toast("Rescan failed") }
+    }
+
+    private fun hideKeyboard(v: View) {
+        val im = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        im.hideSoftInputFromWindow(v.windowToken, 0)
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
 }

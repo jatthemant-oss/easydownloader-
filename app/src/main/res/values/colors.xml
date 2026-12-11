@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#0A0B10</color>
-    <color name="card">#14161F</color>
-    <color name="card2">#0F1118</color>
-    <color name="stroke">#1E2130</color>
-    <color name="text">#F4F6FB</color>
-    <color name="muted">#7C8598</color>
-    <color name="accent">#6C7BFF</color>
-    <color name="accent2">#9B5CFF</color>
-    <color name="accent_ink">#FFFFFF</color>
-    <color name="danger">#FF6B81</color>
-    <color name="chip">#191D2A</color>
+    <color name="bg">#08080A</color>
+    <color name="card">#101014</color>
+    <color name="card2">#0C0C0F</color>
+    <color name="stroke">#2A2A31</color>
+    <color name="line">#1B1B1F</color>
+    <color name="text">#F5F5F7</color>
+    <color name="muted">#9C9CA4</color>
+    <color name="muted2">#7E7E87</color>
+    <color name="muted3">#6C6C75</color>
+    <color name="accent">#FFFFFF</color>
+    <color name="accent_ink">#08080A</color>
+    <color name="pill">#2A2A31</color>
 </resources>
