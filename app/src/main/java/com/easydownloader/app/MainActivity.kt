@@ -79,20 +79,6 @@ class MainActivity : AppCompatActivity() {
 
         b.pasteBox.setOnClickListener { pasteFromClipboard() }
         b.btnChange.setOnClickListener { clearLink() }
-        b.btnPencil.setOnClickListener {
-            b.nameInput.requestFocus()
-            b.nameInput.setSelection(b.nameInput.text.length)
-            val im = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            im.showSoftInput(b.nameInput, InputMethodManager.SHOW_IMPLICIT)
-        }
-        b.nameInput.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) { title = s?.toString().orEmpty() }
-            override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) {}
-        })
-        b.nameInput.setOnEditorActionListener { v, _, _ ->
-            hideKeyboard(v); v.clearFocus(); true
-        }
         b.btnDownload.setOnClickListener { start() }
         b.btnAll.setOnClickListener { showAll = !showAll; renderList() }
         b.btnSettings.setOnClickListener { openSettings() }
@@ -148,8 +134,6 @@ class MainActivity : AppCompatActivity() {
         link = url
         lastAuto = if (fromClip) url else ""
         if (url.contains("instagram")) mode = "video"
-        hideKeyboard(b.nameInput)
-        b.nameInput.clearFocus()
         renderLink()
         fetchInfo(url)
     }
@@ -167,6 +151,7 @@ class MainActivity : AppCompatActivity() {
         io.execute {
             var t = ""
             var desc = ""
+            var thumbUrl = ""
             val hs = sortedSetOf<Int>()
             try {
                 val req = YoutubeDLRequest(url)
@@ -179,6 +164,7 @@ class MainActivity : AppCompatActivity() {
                     val o = JSONObject(json)
                     t = o.optString("title", "")
                     desc = o.optString("description", "")
+                    thumbUrl = o.optString("thumbnail", "")
                     val dur = o.optDouble("duration", 0.0)
                     val arr = o.optJSONArray("formats")
                     val byH = HashMap<Int, Long>()
@@ -227,9 +213,9 @@ class MainActivity : AppCompatActivity() {
                 if (link != url) return@post
                 if (name.isNotBlank()) {
                     title = name
-                    b.nameInput.setText(name)
-                    b.nameInput.setSelection(name.length)
+                    b.titleText.text = name
                 }
+                if (thumbUrl.isNotBlank()) loadThumb(thumbUrl)
                 if (top.isNotEmpty()) {
                     qualities = top.toMutableList()
                     vq = top.first()
@@ -282,7 +268,20 @@ class MainActivity : AppCompatActivity() {
         b.linkCard.visibility = if (empty) View.GONE else View.VISIBLE
         if (!empty) {
             b.linkText.text = link
-            if (b.nameInput.text.toString() != title) b.nameInput.setText(title)
+            b.titleText.text = if (title.isBlank()) "Fetching details…" else title
+        }
+    }
+
+    private fun loadThumb(url: String) {
+        io.execute {
+            try {
+                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 8000
+                c.readTimeout = 8000
+                c.setRequestProperty("User-Agent", "Mozilla/5.0")
+                val bmp = c.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+                if (bmp != null) ui.post { b.thumb.setImageBitmap(bmp) }
+            } catch (e: Throwable) { }
         }
     }
 
@@ -313,12 +312,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun start() {
         if (link.isEmpty()) { toast("Paste a link first"); return }
-        if (!Engine.ready) { toast(Engine.error ?: "Engine is starting…"); return }
-
         val job = Queue.Job(
             id = System.currentTimeMillis(),
             url = link,
-            title = b.nameInput.text.toString().ifBlank { title.ifBlank { "Download" } },
+            title = title.ifBlank { "Download" },
             mode = mode,
             vq = vq,
             audioKind = audioKind
@@ -329,7 +326,6 @@ class MainActivity : AppCompatActivity() {
 
         // agle link ke liye khaali kar do
         link = ""; title = ""; lastAuto = ""
-        b.nameInput.setText("")
         renderLink(); renderList()
     }
 

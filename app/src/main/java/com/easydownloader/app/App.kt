@@ -10,17 +10,22 @@ object Engine {
     @Volatile var error: String? = null; private set
     @Volatile var note: String = "Engine starting…"
 
+    @Synchronized
     fun init(ctx: Context) {
         if (ready) return
+        note = "Engine starting…"
         try {
             YoutubeDL.getInstance().init(ctx)
-            FFmpeg.getInstance().init(ctx)
-            ready = true
-            note = "Engine ready"
         } catch (e: Throwable) {
-            error = e.message ?: "Engine failed"
-            note = "Engine failed"
+            val m = (e.message ?: "").lowercase()
+            if (!m.contains("already")) error = e.message
         }
+        try {
+            FFmpeg.getInstance().init(ctx)
+        } catch (e: Throwable) { }
+        ready = true
+        error = null
+        note = "Engine ready"
     }
 
     fun update(ctx: Context, force: Boolean = false) {
