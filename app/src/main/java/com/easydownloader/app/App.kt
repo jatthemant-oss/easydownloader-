@@ -32,7 +32,7 @@ object Engine {
         try {
             val p = ctx.getSharedPreferences("getin", Context.MODE_PRIVATE)
             val last = p.getLong("upd", 0L)
-            if (!force && System.currentTimeMillis() - last < 24L * 60 * 60 * 1000) return
+            if (!force && System.currentTimeMillis() - last < 12L * 60 * 60 * 1000) return
             note = "Updating engine…"
             YoutubeDL.getInstance().updateYoutubeDL(ctx, YoutubeDL.UpdateChannel._STABLE)
             p.edit().putLong("upd", System.currentTimeMillis()).apply()

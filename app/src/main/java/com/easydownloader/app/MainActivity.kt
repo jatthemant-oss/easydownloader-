@@ -149,6 +149,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun fetchInfo(url: String) {
         io.execute {
+            try { Engine.init(applicationContext) } catch (e: Throwable) { }
             var t = ""
             var desc = ""
             var thumbUrl = ""
@@ -158,6 +159,8 @@ class MainActivity : AppCompatActivity() {
                 req.addOption("-J")
                 req.addOption("--no-warnings")
                 req.addOption("--no-playlist")
+                req.addOption("--socket-timeout", "10")
+                req.addOption("--retries", "2")
                 val res = YoutubeDL.getInstance().execute(req, "info-" + System.currentTimeMillis())
                 val json = (res.out ?: "").trim()
                 if (json.startsWith("{")) {
@@ -197,6 +200,7 @@ class MainActivity : AppCompatActivity() {
                     r2.addOption("--get-title")
                     r2.addOption("--no-warnings")
                     r2.addOption("--no-playlist")
+                    r2.addOption("--socket-timeout", "10")
                     val res2 = YoutubeDL.getInstance().execute(r2, "t-" + System.currentTimeMillis())
                     t = (res2.out ?: "").lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
                 } catch (e: Throwable) { }
@@ -214,6 +218,9 @@ class MainActivity : AppCompatActivity() {
                 if (name.isNotBlank()) {
                     title = name
                     b.titleText.text = name
+                } else {
+                    title = ""
+                    b.titleText.text = "Link added"
                 }
                 if (thumbUrl.isNotBlank()) loadThumb(thumbUrl)
                 if (top.isNotEmpty()) {
