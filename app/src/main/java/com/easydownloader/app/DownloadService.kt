@@ -57,6 +57,7 @@ class DownloadService : Service() {
     private fun loop() {
         try {
             Engine.init(applicationContext)
+            Engine.ensureUpdated(applicationContext)
             while (true) {
                 val job = Queue.takeNext(this) ?: break
                 runJob(job)

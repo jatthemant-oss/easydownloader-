@@ -28,6 +28,21 @@ object Engine {
         note = "Engine ready"
     }
 
+    /** Pehli baar app khulte hi yt-dlp update — isliye pehla download fail nahi hota. */
+    fun ensureUpdated(ctx: Context) {
+        try {
+            val p = ctx.getSharedPreferences("getin", Context.MODE_PRIVATE)
+            if (p.getBoolean("upd_ok", false)) return
+            note = "Updating engine…"
+            YoutubeDL.getInstance().updateYoutubeDL(ctx, YoutubeDL.UpdateChannel._STABLE)
+            p.edit().putBoolean("upd_ok", true)
+                .putLong("upd", System.currentTimeMillis()).apply()
+            note = "Engine ready"
+        } catch (e: Throwable) {
+            note = "Engine ready"
+        }
+    }
+
     fun update(ctx: Context, force: Boolean = false) {
         try {
             val p = ctx.getSharedPreferences("getin", Context.MODE_PRIVATE)
@@ -46,6 +61,9 @@ object Engine {
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
-        Thread { Engine.init(this) }.start()
+        Thread {
+            Engine.init(this)
+            Engine.ensureUpdated(this)
+        }.start()
     }
 }

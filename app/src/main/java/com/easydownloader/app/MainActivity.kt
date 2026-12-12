@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity() {
     private var busy = false
     private var prog = 0
     private var showAll = false
+    private var fetching = false
     private var lastAuto = ""
 
     private val askWrite =
@@ -134,6 +135,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun setLink(url: String, fromClip: Boolean) {
         link = url
+        fetching = true
+        qualities = mutableListOf()
+        sizeByHeight = HashMap()
+        audioSize = 0L
+        mp3Size = 0L
+        renderFormat()
         lastAuto = if (fromClip) url else ""
         if (url.contains("instagram")) mode = "video"
 
@@ -150,6 +157,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun clearLink() {
         link = ""; title = ""; lastAuto = ""
+        fetching = false
         qualities = mutableListOf(1080, 720, 480)
         vq = 1080
         renderLink(); renderFormat(); renderButton()
@@ -239,8 +247,13 @@ class MainActivity : AppCompatActivity() {
                 if (top.isNotEmpty()) {
                     qualities = top.toMutableList()
                     vq = top.first()
+                } else if (qualities.isEmpty()) {
+                    qualities = mutableListOf(1080, 720, 480)
+                    vq = 1080
                 }
-                renderFormat(); renderButton()
+                fetching = false
+                renderFormat()
+                renderButton(); renderButton()
             }
         }
     }
@@ -296,9 +309,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderFormat() {
-        val hasLink = link.isNotEmpty()
-        b.formatBlock.visibility = if (hasLink) View.VISIBLE else View.GONE
-        if (!hasLink) return
+        val ready = link.isNotEmpty() && !fetching
+        b.formatBlock.visibility = if (ready) View.VISIBLE else View.GONE
+        if (!ready) return
 
         val vOn = mode == "video"
         b.modeVideo.setBackgroundResource(if (vOn) R.drawable.bg_btn else R.drawable.bg_btn_off)
