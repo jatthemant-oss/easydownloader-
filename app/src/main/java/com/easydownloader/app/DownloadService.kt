@@ -123,8 +123,11 @@ class DownloadService : Service() {
         req.addOption("-o", File(dir, "%(title).80s.%(ext)s").absolutePath)
         req.addOption("--no-mtime")
         req.addOption("--no-playlist")
-        req.addOption("-N", "8")
-        req.addOption("--http-chunk-size", "10M")
+        val yt = job.url.contains("youtu")
+        if (yt) {
+            req.addOption("-N", "8")
+            req.addOption("--http-chunk-size", "10M")
+        }
         req.addOption("--socket-timeout", "15")
         req.addOption("--retries", "3")
         if (job.mode == "audio") {

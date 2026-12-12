@@ -178,7 +178,9 @@ class MainActivity : AppCompatActivity() {
                         val f = arr.getJSONObject(i)
                         val vcodec = f.optString("vcodec", "none")
                         val acodec = f.optString("acodec", "none")
-                        val h = f.optInt("height", 0)
+                        val w = f.optInt("width", 0)
+                        val hh = f.optInt("height", 0)
+                        val h = if (w > 0 && hh > 0) Math.min(w, hh) else hh
                         val tbr = f.optDouble("tbr", 0.0)
                         var sz = f.optLong("filesize", 0L)
                         if (sz <= 0L) sz = f.optLong("filesize_approx", 0L)
@@ -355,10 +357,7 @@ class MainActivity : AppCompatActivity() {
         Queue.add(this, job)
         DownloadService.start(this)
         toast("Added to queue")
-
-        // agle link ke liye khaali kar do
-        link = ""; title = ""; lastAuto = ""
-        renderLink(); renderList()
+        renderList()
     }
 
     private fun buildRequest(url: String, dir: File, client: String?, embeds: Boolean): YoutubeDLRequest {
@@ -560,12 +559,29 @@ class MainActivity : AppCompatActivity() {
             r.rowMeta.text = size(item.size) + "  \u00B7  " + item.name.substringAfterLast('.', "").uppercase()
             r.rowType.text = if (item.mime.startsWith("audio")) "AUDIO" else "VIDEO"
             r.row.setOnClickListener { openUri(item) }
+            r.rowOpen.setOnClickListener { openUri(item) }
+            r.rowRemove.setOnClickListener { askRemove(item) }
             b.listBox.addView(r.root)
         }
 
         b.emptyList.visibility = if (items.isEmpty() && jobs.isEmpty()) View.VISIBLE else View.GONE
         b.btnAll.text = if (showAll) "Less" else "All"
         b.btnAll.visibility = if (items.size > 3) View.VISIBLE else View.GONE
+    }
+
+    private fun askRemove(item: Item) {
+        AlertDialog.Builder(this)
+            .setTitle("Remove file?")
+            .setMessage(item.name)
+            .setPositiveButton("Remove") { _, _ ->
+                try {
+                    contentResolver.delete(item.uri, null, null)
+                    toast("Removed")
+                } catch (e: Throwable) { toast("Could not remove") }
+                renderList()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun size(n: Long) = when {
