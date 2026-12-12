@@ -79,6 +79,8 @@ class MainActivity : AppCompatActivity() {
 
         b.pasteBox.setOnClickListener { pasteFromClipboard() }
         b.btnChange.setOnClickListener { clearLink() }
+        b.modeVideo.setOnClickListener { mode = "video"; renderFormat(); renderButton() }
+        b.modeAudio.setOnClickListener { mode = "audio"; renderFormat(); renderButton() }
         b.btnDownload.setOnClickListener { start() }
         b.btnAll.setOnClickListener { showAll = !showAll; renderList() }
         b.btnSettings.setOnClickListener { openSettings() }
@@ -91,7 +93,7 @@ class MainActivity : AppCompatActivity() {
             != PackageManager.PERMISSION_GRANTED
         ) askNotif.launch("android.permission.POST_NOTIFICATIONS")
 
-        renderPills()
+        renderFormat()
         renderLink()
         renderButton()
         renderList()
@@ -142,7 +144,7 @@ class MainActivity : AppCompatActivity() {
         link = ""; title = ""; lastAuto = ""
         qualities = mutableListOf(1080, 720, 480)
         vq = 1080
-        renderLink(); renderPills(); renderButton()
+        renderLink(); renderFormat(); renderButton()
     }
 
     // ---------- yt-dlp info ----------
@@ -222,12 +224,13 @@ class MainActivity : AppCompatActivity() {
                     title = ""
                     b.titleText.text = "Link added"
                 }
+                renderFormat()
                 if (thumbUrl.isNotBlank()) loadThumb(thumbUrl)
                 if (top.isNotEmpty()) {
                     qualities = top.toMutableList()
                     vq = top.first()
                 }
-                renderPills(); renderButton()
+                renderFormat(); renderButton()
             }
         }
     }
@@ -250,23 +253,44 @@ class MainActivity : AppCompatActivity() {
         return t
     }
 
-    private fun renderPills() {
-        b.rowVideo.removeAllViews()
-        val vs = if (qualities.isEmpty()) listOf(1080, 720, 480) else qualities
-        for (h in vs) {
-            val on = mode == "video" && vq == h
-            b.rowVideo.addView(pill("${h}p", on, 62) {
-                mode = "video"; vq = h
-                renderPills(); renderButton()
+    private fun renderFormat() {
+        val hasLink = link.isNotEmpty()
+        b.formatBlock.visibility = if (hasLink) View.VISIBLE else View.GONE
+        if (!hasLink) return
+
+        // VIDEO / AUDIO segmented
+        val vOn = mode == "video"
+        b.modeVideo.setBackgroundResource(if (vOn) R.drawable.bg_btn else R.drawable.bg_btn_off)
+        b.modeVideo.setTextColor(if (vOn) 0xFF08080A.toInt() else 0xFF8E8E96.toInt())
+        b.modeAudio.setBackgroundResource(if (vOn) R.drawable.bg_btn_off else R.drawable.bg_btn)
+        b.modeAudio.setTextColor(if (vOn) 0xFF8E8E96.toInt() else 0xFF08080A.toInt())
+
+        // pills
+        b.rowQuality.removeAllViews()
+        if (mode == "video") {
+            val vs = if (qualities.isEmpty()) listOf(1080, 720, 480) else qualities
+            for (h in vs) {
+                b.rowQuality.addView(pill("${h}p", vq == h, 62) {
+                    vq = h; renderFormat(); renderButton()
+                })
+            }
+        } else {
+            b.rowQuality.addView(pill("Original", audioKind == "orig", 78) {
+                audioKind = "orig"; renderFormat(); renderButton()
+            })
+            b.rowQuality.addView(pill("192k", audioKind == "mp3", 62) {
+                audioKind = "mp3"; renderFormat(); renderButton()
             })
         }
-        b.rowAudio.removeAllViews()
-        b.rowAudio.addView(pill("Original", mode == "audio" && audioKind == "orig", 78) {
-            mode = "audio"; audioKind = "orig"; renderPills(); renderButton()
-        })
-        b.rowAudio.addView(pill("192k", mode == "audio" && audioKind == "mp3", 62) {
-            mode = "audio"; audioKind = "mp3"; renderPills(); renderButton()
-        })
+
+        // format + size line
+        val sz = when {
+            mode == "audio" && audioKind == "orig" -> audioSize
+            mode == "audio" -> mp3Size
+            else -> (sizeByHeight[vq] ?: 0L) + audioSize
+        }
+        val fmt = if (mode == "video") "MP4 · ${vq}p" else if (audioKind == "orig") "M4A · Original" else "MP3 · 192 kbps"
+        b.formatInfo.text = if (sz > 0) "$fmt  ·  ~" + size(sz) else fmt
     }
 
     private fun renderLink() {
@@ -277,6 +301,7 @@ class MainActivity : AppCompatActivity() {
             b.linkText.text = link
             b.titleText.text = if (title.isBlank()) "Fetching details…" else title
         }
+        renderFormat()
     }
 
     private fun loadThumb(url: String) {
