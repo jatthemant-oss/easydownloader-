@@ -224,7 +224,7 @@ class MainActivity : AppCompatActivity() {
                 else -> ""
             }
 
-            val top = hs.sortedDescending().take(3)
+            val top = hs.sortedDescending()
             ui.post {
                 if (link != url) return@post
                 if (name.isNotBlank()) {
@@ -263,43 +263,78 @@ class MainActivity : AppCompatActivity() {
         return t
     }
 
+    private fun pillW(label: String, on: Boolean, onClick: () -> Unit): TextView {
+        val t = TextView(this)
+        t.text = label
+        t.gravity = Gravity.CENTER
+        t.setTextColor(ContextCompat.getColorStateList(this, R.color.pill_text))
+        t.textSize = 9.5f
+        t.typeface = Typeface.create("sans-serif", if (on) Typeface.BOLD else Typeface.NORMAL)
+        t.isSelected = on
+        t.setBackgroundResource(if (on) R.drawable.bg_pill_on else R.drawable.bg_pill_off)
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(28)
+        )
+        lp.marginStart = dp(6)
+        lp.bottomMargin = dp(6)
+        t.setPadding(dp(12), 0, dp(12), 0)
+        t.layoutParams = lp
+        t.setOnClickListener { onClick() }
+        return t
+    }
+
+    private fun addRow(items: List<View>) {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.END
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        row.layoutParams = lp
+        for (v in items) row.addView(v)
+        b.rowQuality.addView(row)
+    }
+
     private fun renderFormat() {
         val hasLink = link.isNotEmpty()
         b.formatBlock.visibility = if (hasLink) View.VISIBLE else View.GONE
         if (!hasLink) return
 
-        // VIDEO / AUDIO segmented
         val vOn = mode == "video"
         b.modeVideo.setBackgroundResource(if (vOn) R.drawable.bg_btn else R.drawable.bg_btn_off)
         b.modeVideo.setTextColor(if (vOn) 0xFF08080A.toInt() else 0xFF8E8E96.toInt())
         b.modeAudio.setBackgroundResource(if (vOn) R.drawable.bg_btn_off else R.drawable.bg_btn)
         b.modeAudio.setTextColor(if (vOn) 0xFF8E8E96.toInt() else 0xFF08080A.toInt())
 
-        // pills
         b.rowQuality.removeAllViews()
+
         if (mode == "video") {
             val vs = if (qualities.isEmpty()) listOf(1080, 720, 480) else qualities
-            for (h in vs) {
-                b.rowQuality.addView(pill("${h}p", vq == h, 62) {
-                    vq = h; renderFormat(); renderButton()
-                })
+            val views = vs.map { h ->
+                val total = (sizeByHeight[h] ?: 0L) + audioSize
+                val label = if (total > 0) "${h}p · ~" + size(total) else "${h}p"
+                pillW(label, vq == h) { vq = h; renderFormat(); renderButton() }
             }
+            views.chunked(2).forEach { addRow(it) }
         } else {
-            b.rowQuality.addView(pill("Original", audioKind == "orig", 78) {
-                audioKind = "orig"; renderFormat(); renderButton()
-            })
-            b.rowQuality.addView(pill("192k", audioKind == "mp3", 62) {
-                audioKind = "mp3"; renderFormat(); renderButton()
-            })
+            val a1 = pillW(
+                if (audioSize > 0) "Original · ~" + size(audioSize) else "Original",
+                audioKind == "orig"
+            ) { audioKind = "orig"; renderFormat(); renderButton() }
+            val a2 = pillW(
+                if (mp3Size > 0) "192k · ~" + size(mp3Size) else "192k",
+                audioKind == "mp3"
+            ) { audioKind = "mp3"; renderFormat(); renderButton() }
+            addRow(listOf(a1, a2))
         }
 
-        // format + size line
         val sz = when {
             mode == "audio" && audioKind == "orig" -> audioSize
             mode == "audio" -> mp3Size
             else -> (sizeByHeight[vq] ?: 0L) + audioSize
         }
-        val fmt = if (mode == "video") "MP4 · ${vq}p" else if (audioKind == "orig") "M4A · Original" else "MP3 · 192 kbps"
+        val fmt = if (mode == "video") "MP4 · ${vq}p"
+        else if (audioKind == "orig") "M4A · Original" else "MP3 · 192 kbps"
         b.formatInfo.text = if (sz > 0) "$fmt  ·  ~" + size(sz) else fmt
     }
 
