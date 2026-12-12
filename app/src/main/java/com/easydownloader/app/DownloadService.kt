@@ -73,7 +73,6 @@ class DownloadService : Service() {
         currentJobId = job.id
         val started = System.currentTimeMillis()
         val dir = Files.tempDir(this)
-        var lastErr: Throwable? = null
 
         val cb: (Float, Long, String) -> Unit = { p, _, line ->
             if (p >= 0f) {
