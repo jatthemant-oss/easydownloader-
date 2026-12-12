@@ -63,7 +63,7 @@ class App : Application() {
         super.onCreate()
         Thread {
             Engine.init(this)
-            Engine.ensureUpdated(this)
+            try { Engine.update(this, false) } catch (e: Throwable) { }
         }.start()
     }
 }

@@ -57,7 +57,6 @@ class DownloadService : Service() {
     private fun loop() {
         try {
             Engine.init(applicationContext)
-            Engine.ensureUpdated(applicationContext)
             while (true) {
                 val job = Queue.takeNext(this) ?: break
                 runJob(job)
@@ -86,24 +85,14 @@ class DownloadService : Service() {
             }
         }
 
-        val plan = listOf<Pair<String?, Boolean>>(
-            Pair(null, job.mode == "audio"),
-            Pair(null, false),
-            Pair("tv", false),
-            Pair("web_safari", false),
-            Pair("android", false)
-        )
+        var lastErr = runPlan(job, dir, cb)
 
-        for ((i, p) in plan.withIndex()) {
+        // purani yt-dlp se fail hua -> engine update karke ek baar retry
+        if (lastErr != null) {
             try {
-                val req = build(job, dir, p.first, p.second)
-                currentProc = "j${job.id}-$i"
-                YoutubeDL.getInstance().execute(req, currentProc, cb)
-                lastErr = null
-                break
-            } catch (e: Throwable) {
-                lastErr = e
-            }
+                Engine.update(applicationContext, true)
+                lastErr = runPlan(job, dir, cb)
+            } catch (e: Throwable) { }
         }
 
         val cancelled = Queue.snapshot().firstOrNull { it.id == job.id }?.state == "cancelled"
@@ -128,6 +117,32 @@ class DownloadService : Service() {
         }
         notifyProgress(job.title, 100, Queue.activeCount())
         currentJobId = 0L; currentProc = null
+    }
+
+    private fun runPlan(
+        job: Queue.Job,
+        dir: File,
+        cb: (Float, Long, String) -> Unit
+    ): Throwable? {
+        val plan = listOf<Pair<String?, Boolean>>(
+            Pair(null, job.mode == "audio"),
+            Pair(null, false),
+            Pair("tv", false),
+            Pair("web_safari", false),
+            Pair("android", false)
+        )
+        var err: Throwable? = null
+        for ((i, p) in plan.withIndex()) {
+            try {
+                val req = build(job, dir, p.first, p.second)
+                currentProc = "j${job.id}-$i"
+                YoutubeDL.getInstance().execute(req, currentProc, cb)
+                return null
+            } catch (e: Throwable) {
+                err = e
+            }
+        }
+        return err
     }
 
     private fun build(job: Queue.Job, dir: File, client: String?, embeds: Boolean): YoutubeDLRequest {
