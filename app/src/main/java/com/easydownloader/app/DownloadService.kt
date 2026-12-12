@@ -25,6 +25,8 @@ class DownloadService : Service() {
     companion object {
         const val CH = "getin_dl"
         const val ID = 77
+        @Volatile var currentJobId: Long = 0L
+        @Volatile var currentProc: String? = null
         fun start(ctx: Context) {
             val i = Intent(ctx, DownloadService::class.java)
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
@@ -68,6 +70,7 @@ class DownloadService : Service() {
     }
 
     private fun runJob(job: Queue.Job) {
+        currentJobId = job.id
         val started = System.currentTimeMillis()
         val dir = Files.tempDir(this)
         var lastErr: Throwable? = null
@@ -93,12 +96,20 @@ class DownloadService : Service() {
         for ((i, p) in plan.withIndex()) {
             try {
                 val req = build(job, dir, p.first, p.second)
-                YoutubeDL.getInstance().execute(req, "j${job.id}-$i", cb)
+                currentProc = "j${job.id}-$i"
+                YoutubeDL.getInstance().execute(req, currentProc, cb)
                 lastErr = null
                 break
             } catch (e: Throwable) {
                 lastErr = e
             }
+        }
+
+        val cancelled = Queue.snapshot().firstOrNull { it.id == job.id }?.state == "cancelled"
+        if (cancelled) {
+            currentJobId = 0L; currentProc = null
+            Queue.remove(this, job.id)
+            return
         }
 
         if (lastErr == null) {
@@ -115,6 +126,7 @@ class DownloadService : Service() {
             }
         }
         notifyProgress(job.title, 100, Queue.activeCount())
+        currentJobId = 0L; currentProc = null
     }
 
     private fun build(job: Queue.Job, dir: File, client: String?, embeds: Boolean): YoutubeDLRequest {

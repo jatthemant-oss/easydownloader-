@@ -136,6 +136,14 @@ class MainActivity : AppCompatActivity() {
         link = url
         lastAuto = if (fromClip) url else ""
         if (url.contains("instagram")) mode = "video"
+
+        // YouTube: thumbnail ka URL pehle se pata hai -> turant laga do
+        val vid = youTubeId(url)
+        if (vid != null) {
+            title = ""
+            b.titleText.text = "Loading…"
+            loadThumb("https://i.ytimg.com/vi/$vid/hqdefault.jpg")
+        }
         renderLink()
         fetchInfo(url)
     }
@@ -304,6 +312,15 @@ class MainActivity : AppCompatActivity() {
             b.titleText.text = if (title.isBlank()) "Fetching details…" else title
         }
         renderFormat()
+    }
+
+    private fun youTubeId(u: String): String? {
+        return try {
+            if (u.contains("youtu.be/")) u.substringAfter("youtu.be/").takeWhile { it != '?' && it != '&' && it != '/' }
+            else if (u.contains("v=")) u.substringAfter("v=").takeWhile { it != '&' }
+            else if (u.contains("/shorts/")) u.substringAfter("/shorts/").takeWhile { it != '?' && it != '&' && it != '/' }
+            else null
+        } catch (e: Throwable) { null }
     }
 
     private fun loadThumb(url: String) {
@@ -547,6 +564,8 @@ class MainActivity : AppCompatActivity() {
             }
             p.progType.text = if (j.mode == "audio") (if (j.audioKind == "orig") "M4A" else "MP3") else "MP4"
             if (j.state == "error") p.progPct.setTextColor(0xFFB25B5B.toInt())
+            p.progCancel.visibility = if (j.state == "error") View.GONE else View.VISIBLE
+            p.progCancel.setOnClickListener { cancelJob(j) }
             p.root.setOnLongClickListener { Queue.remove(this, j.id); renderList(); true }
             b.listBox.addView(p.root)
         }
@@ -567,6 +586,18 @@ class MainActivity : AppCompatActivity() {
         b.emptyList.visibility = if (items.isEmpty() && jobs.isEmpty()) View.VISIBLE else View.GONE
         b.btnAll.text = if (showAll) "Less" else "All"
         b.btnAll.visibility = if (items.size > 3) View.VISIBLE else View.GONE
+    }
+
+    private fun cancelJob(j: Queue.Job) {
+        Queue.update(this, j.id) { it.state = "cancelled" }
+        if (DownloadService.currentJobId == j.id) {
+            try { DownloadService.currentProc?.let { YoutubeDL.getInstance().destroyProcessById(it) } } catch (e: Throwable) { }
+        }
+        ui.postDelayed({
+            Queue.remove(this, j.id)
+            renderList()
+            toast("Cancelled")
+        }, 400)
     }
 
     private fun askRemove(item: Item) {
